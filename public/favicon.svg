@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="18" fill="#347858" />
+  <g transform="translate(32 32) rotate(-8)">
+    <g transform="translate(-9.5 -9.5) rotate(8)">
+      <rect x="-6.5" y="-6.5" width="13" height="13" rx="3.8" fill="#e7f1dd" />
+    </g>
+    <g transform="translate(9.5 -9.5) rotate(8)">
+      <rect x="-6.5" y="-6.5" width="13" height="13" rx="3.8" fill="#e7f1dd" fill-opacity="0.74" />
+    </g>
+    <g transform="translate(-9.5 9.5) rotate(8)">
+      <rect x="-6.5" y="-6.5" width="13" height="13" rx="3.8" fill="#e7f1dd" fill-opacity="0.54" />
+    </g>
+    <g transform="translate(9.5 9.5) rotate(8)">
+      <rect x="-6.5" y="-6.5" width="13" height="13" rx="3.8" fill="#e7f1dd" fill-opacity="0.87" />
+    </g>
+  </g>
+</svg>
+
