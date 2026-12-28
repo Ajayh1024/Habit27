@@ -31,6 +31,14 @@ function seededRecords() {
   return records
 }
 
+export const defaultBooks = [
+  { id: 'b1', title: 'Meditations', author: 'Marcus Aurelius', status: 'finished', currentPage: 254, totalPages: 254, rating: 5, color: '#8eaa72', coverUrl: '', notes: 'Calm reminders to focus on what is within my control.', finishedDate: '2027-01-14', addedDate: '2027-01-01' },
+  { id: 'b2', title: 'Atomic Habits', author: 'James Clear', status: 'reading', currentPage: 148, totalPages: 320, rating: 0, color: '#d89c6a', coverUrl: '', notes: 'Small systems beat big bursts of motivation.', finishedDate: '', addedDate: '2027-01-03' },
+  { id: 'b3', title: 'Effective Java', author: 'Joshua Bloch', status: 'reading', currentPage: 96, totalPages: 412, rating: 0, color: '#7488b7', coverUrl: '', notes: 'Pair chapters with daily coding practice.', finishedDate: '', addedDate: '2027-01-06' },
+  { id: 'b4', title: 'Deep Work', author: 'Cal Newport', status: 'want', currentPage: 0, totalPages: 304, rating: 0, color: '#7e9fa0', coverUrl: '', notes: '', finishedDate: '', addedDate: '2027-01-08' },
+  { id: 'b5', title: 'The Alchemist', author: 'Paulo Coelho', status: 'want', currentPage: 0, totalPages: 208, rating: 0, color: '#b3829b', coverUrl: '', notes: '', finishedDate: '', addedDate: '2027-01-10' },
+]
+
 const defaults = {
   habits: defaultHabits,
   records: seededRecords(),
@@ -51,6 +59,7 @@ const defaults = {
     { id: 'v5', title: 'Create a peaceful home', area: 'Home', description: 'Make space for warmth, ease, and focus.', affirmation: 'Small details make life feel calmer.', imageUrl: '', done: false },
     { id: 'v6', title: 'Show up for my people', area: 'Relationships', description: 'Be present with family and friends.', affirmation: 'Time and attention are my best gifts.', imageUrl: '', done: false },
   ],
+  books: defaultBooks,
 }
 
 export function loadData() {
@@ -66,6 +75,7 @@ export function loadData() {
       goals: parsed.goals && typeof parsed.goals === 'object' ? parsed.goals : {},
       settings,
       visionBoard: Array.isArray(parsed.visionBoard) ? parsed.visionBoard : structuredClone(defaults.visionBoard),
+      books: Array.isArray(parsed.books) ? parsed.books : structuredClone(defaultBooks),
     }
   } catch {
     return structuredClone(defaults)
