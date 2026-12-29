@@ -33,7 +33,12 @@ export default function AccountPage() {
         setMessage('Signed in. Your private tracker is now linked to this email.')
       }
     } catch (authError) {
-      setError(authError.message || 'Authentication failed.')
+      const msg = authError?.message || 'Authentication failed.'
+      if (/rate limit/i.test(msg)) {
+        setError('Too many signup emails were sent recently. Wait a little or disable “Confirm email” in Supabase Authentication settings, then try signing in.')
+      } else {
+        setError(msg)
+      }
     } finally { setBusy(false) }
   }
 

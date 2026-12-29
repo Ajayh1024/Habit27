@@ -1,6 +1,15 @@
 export const STORAGE_KEY = 'habit27:v1'
 export const DATA_REPLACED_EVENT = 'habit27:data-replaced'
 export const DATA_SAVED_EVENT = 'habit27:data-saved'
+export const SYNC_STATUS_EVENT = 'habit27:sync-status'
+export const SYNC_NOW_EVENT = 'habit27:sync-now'
+
+export function stableStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  const keys = Object.keys(value).sort()
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+}
 
 export const palette = ['#8eaa72', '#d89c6a', '#7e9fa0', '#b3829b', '#d6b75e', '#7488b7', '#8b9d88', '#d17d6b']
 

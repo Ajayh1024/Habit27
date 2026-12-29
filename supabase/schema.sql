@@ -83,3 +83,19 @@ drop trigger if exists create_habit27_profile_after_signup on auth.users;
 create trigger create_habit27_profile_after_signup
   after insert on auth.users
   for each row execute procedure public.create_habit27_profile();
+
+-- Optional (recommended for instant ~1s multi-device sync):
+-- Enable Supabase Realtime on public.user_data. Even without this,
+-- HABIT27 automatically pulls updates every 15s and on app focus/return.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'public'
+         and tablename = 'user_data'
+     ) then
+    alter publication supabase_realtime add table public.user_data;
+  end if;
+end $$;

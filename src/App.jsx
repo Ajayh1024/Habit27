@@ -9,20 +9,11 @@ import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, freshDemoData, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData } from './data.js'
+import { countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, freshDemoData, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const CATEGORIES = ['Wellness', 'Movement', 'Learning', 'Mindful living', 'Personal', 'Work']
-const VISION_AREAS = [
-  { name: 'Career', icon: Activity, theme: 'career' },
-  { name: 'Wellbeing', icon: Leaf, theme: 'wellbeing' },
-  { name: 'Learning', icon: BookOpen, theme: 'learning' },
-  { name: 'Travel', icon: ArrowUpRight, theme: 'travel' },
-  { name: 'Home', icon: Grid2X2, theme: 'home' },
-  { name: 'Relationships', icon: CheckCircle2, theme: 'relationships' },
-  { name: 'Personal', icon: Sparkles, theme: 'personal' },
-]
 const BOOK_STATUSES = [
   { id: 'want', label: 'Want to read' },
   { id: 'reading', label: 'Reading' },
@@ -33,7 +24,6 @@ const navItems = [
   { id: 'habits', label: 'My habits', icon: CheckCircle2 },
   { id: 'statistics', label: 'Statistics', icon: BarChart3 },
   { id: 'year', label: 'Year overview', icon: Activity },
-  { id: 'vision', label: 'Vision board', icon: Sparkles },
   { id: 'library', label: 'Library', icon: BookOpen },
 ]
 
@@ -107,7 +97,7 @@ function Sidebar({ view, setView, onSettings, onProfileClick, habitCount, displa
 }
 
 function Topbar({ view, month, setMonth, onSettings, today }) {
-  const title = { dashboard: 'Dashboard', habits: 'My habits', statistics: 'Statistics', year: 'Year overview', vision: 'Vision board', library: 'Library' }[view]
+  const title = { dashboard: 'Dashboard', habits: 'My habits', statistics: 'Statistics', year: 'Year overview', library: 'Library' }[view]
   const currentYear = today.getFullYear()
   const currentMonth = today.getMonth()
   const currentDay = today.getDate()
@@ -136,7 +126,6 @@ function Intro({ view, month, stats, onAddHabit }) {
     habits: ['Make room for what matters.', 'Choose the routines you want to make part of your year.'],
     statistics: ['Your consistency, in focus.', 'Every check-in tells a story of showing up.'],
     year: ['A year of small wins.', 'Look back at the patterns you’re building, one day at a time.'],
-    vision: ['Picture what’s possible.', 'Keep your 2027 intentions close and give them room to grow.'],
     library: ['Make room for good books.', 'Track the stories and ideas shaping your year, one page at a time.'],
   }[view]
   return <div className="page-intro">
@@ -410,66 +399,6 @@ function YearOverview({ data }) {
   </div>
 }
 
-function VisionBoardPage({ visions, onAdd, onEdit, onDelete, onToggle }) {
-  const achieved = visions.filter((vision) => vision.done).length
-  return <div className="vision-page">
-    <section className="vision-hero">
-      <div className="vision-hero-copy">
-        <span className="section-kicker">A YEAR WITH INTENTION</span>
-        <h2>Make room for what matters.</h2>
-        <p>A few clear reminders can turn a faraway dream into the next small step.</p>
-        <div className="vision-hero-note"><span><Sparkles size={15} /></span> YOUR 2027, YOUR DIRECTION</div>
-      </div>
-      <div className="vision-hero-art" aria-hidden="true">
-        <div className="vision-art-sun" />
-        <div className="vision-art-path"><i /><i /><i /></div>
-        <div className="vision-art-caption">DREAM<br />WITH<br />INTENTION</div>
-        <BrandMark className="vision-art-mark" />
-      </div>
-    </section>
-
-    <div className="vision-section-head">
-      <div><span className="section-kicker">YOUR NORTH STAR</span><h2>Your vision board</h2><p>{visions.length} {visions.length === 1 ? 'intention' : 'intentions'} · {achieved} achieved this year.</p></div>
-      <button className="button-primary" onClick={onAdd}><Plus size={15} /> Add a vision</button>
-    </div>
-
-    {visions.length ? <div className="vision-grid">{visions.map((vision) => {
-      const area = VISION_AREAS.find((item) => item.name === vision.area) || VISION_AREAS[6]
-      const Icon = area.icon
-      return <article className={`vision-card ${vision.done ? 'vision-card-done' : ''}`} key={vision.id}>
-        <div className={`vision-card-art vision-art-${area.theme}`}>
-          {vision.imageUrl ? <img src={vision.imageUrl} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none' }} /> : <div className="vision-illustration"><span className="vision-orbit" /><span className="vision-orbit second" /><Icon size={34} strokeWidth={1.25} /></div>}
-          <span className="vision-area-tag"><Icon size={12} />{vision.area}</span>
-          <div className="vision-card-actions"><button aria-label={`Edit ${vision.title}`} title="Edit vision" onClick={() => onEdit(vision)}><Pencil size={13} /></button><button aria-label={`Remove ${vision.title}`} title="Remove vision" onClick={() => onDelete(vision)}><Trash2 size={13} /></button></div>
-        </div>
-        <div className="vision-card-body"><h3>{vision.title}</h3>{vision.description && <p>{vision.description}</p>}{vision.affirmation && <blockquote>{vision.affirmation}</blockquote>}<button className={`vision-check ${vision.done ? 'done' : ''}`} aria-pressed={Boolean(vision.done)} aria-label={vision.done ? `Mark ${vision.title} as in progress` : `Mark ${vision.title} as achieved`} onClick={() => onToggle(vision.id)}><span className="vision-check-mark"><Check size={11} /></span>{vision.done ? 'Achieved' : 'Mark as achieved'}</button></div>
-      </article>
-    })}</div> : <div className="vision-empty"><span><Sparkles size={21} /></span><h3>Start with what matters to you.</h3><p>Add a first vision for the year ahead.</p><button className="button-primary" onClick={onAdd}><Plus size={15} /> Add your first vision</button></div>}
-
-    <section className="vision-footer-card"><span className="vision-footer-icon"><Target size={17} /></span><div><span className="section-kicker">A GENTLE REMINDER</span><h3>You don’t have to do it all today.</h3><p>Choose one small action that brings one of these intentions a little closer.</p></div><BrandMark className="vision-footer-mark" /></section>
-  </div>
-}
-
-function VisionModal({ vision, onClose, onSave }) {
-  const [form, setForm] = useState(() => ({ title: '', area: 'Personal', description: '', affirmation: '', imageUrl: '', done: false, ...(vision || {}) }))
-  const set = (key, value) => setForm((current) => ({ ...current, [key]: value }))
-  function submit(event) {
-    event.preventDefault()
-    if (!form.title.trim()) return
-    onSave({ ...form, title: form.title.trim(), description: form.description.trim(), affirmation: form.affirmation.trim(), imageUrl: form.imageUrl.trim(), id: vision?.id || uid() })
-  }
-  return <ModalShell onClose={onClose}><form className="modal-content" onSubmit={submit}>
-    <div className="modal-header"><div><span className="section-kicker">YOUR 2027 VISION</span><h2>{vision ? 'Edit your vision' : 'Add a vision'}</h2></div><button type="button" className="modal-close" onClick={onClose}><X size={17} /></button></div>
-    <p className="modal-intro">Capture something you want to make room for this year.</p>
-    <label className="form-label">Vision title<input autoFocus value={form.title} onChange={(event) => set('title', event.target.value)} placeholder="e.g. Build a career I’m proud of" required maxLength={80} /></label>
-    <label className="form-label">Life area<select value={form.area} onChange={(event) => set('area', event.target.value)}>{VISION_AREAS.map((area) => <option key={area.name}>{area.name}</option>)}</select></label>
-    <label className="form-label">A little detail <span className="optional">OPTIONAL</span><textarea value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="What does this look like in your everyday life?" rows="2" maxLength={150} /></label>
-    <label className="form-label">A phrase to remember <span className="optional">OPTIONAL</span><input value={form.affirmation} onChange={(event) => set('affirmation', event.target.value)} placeholder="e.g. Progress grows from practice." maxLength={100} /></label>
-    <label className="form-label">Image link <span className="optional">OPTIONAL</span><input type="url" value={form.imageUrl} onChange={(event) => set('imageUrl', event.target.value)} placeholder="https://example.com/your-image.jpg" /></label>
-    <div className="modal-actions"><button type="button" className="button-quiet" onClick={onClose}>Cancel</button><button className="button-primary" type="submit">{vision ? 'Save vision' : 'Add vision'} <ArrowRight size={15} /></button></div>
-  </form></ModalShell>
-}
-
 const safePage = (value, max) => {
   const num = Math.max(0, Math.round(Number(value) || 0))
   return max > 0 ? Math.min(num, max) : num
@@ -487,19 +416,79 @@ const bookPagesRead = (book) => {
 const bookStatusLabel = (status) => BOOK_STATUSES.find((item) => item.id === status)?.label || 'Want to read'
 const safeBookDate = (today) => dateKey(today.getFullYear(), today.getMonth(), today.getDate())
 
-function BookCover({ book, size = 'md' }) {
+function WebCornerSvg({ className = '', variant = 'corner' }) {
+  if (variant === 'drape') {
+    return <svg className={className} viewBox="0 0 280 72" fill="none" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth="1" strokeLinecap="round">
+        <path d="M0 0 Q70 38 140 10 Q210 42 280 0" />
+        <path d="M18 0 Q72 28 140 6 Q208 32 262 0" strokeOpacity=".75" />
+        <path d="M44 0 Q82 48 140 28 Q198 52 236 0" strokeOpacity=".6" />
+        <line x1="70" y1="0" x2="72" y2="28" strokeOpacity=".7" />
+        <line x1="140" y1="0" x2="140" y2="30" strokeOpacity=".7" />
+        <line x1="210" y1="0" x2="208" y2="34" strokeOpacity=".7" />
+        <line x1="40" y1="0" x2="54" y2="24" strokeOpacity=".55" />
+        <line x1="240" y1="0" x2="226" y2="24" strokeOpacity=".55" />
+      </g>
+    </svg>
+  }
+  if (variant === 'mid') {
+    return <svg className={className} viewBox="0 0 110 220" fill="none" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth="1" strokeLinecap="round">
+        <line x1="0" y1="110" x2="96" y2="26" />
+        <line x1="0" y1="110" x2="104" y2="74" />
+        <line x1="0" y1="110" x2="104" y2="146" />
+        <line x1="0" y1="110" x2="96" y2="194" />
+        <path d="M30 82 Q36 96 36 110 Q36 124 30 138" />
+        <path d="M58 58 Q68 82 68 110 Q68 138 58 162" strokeOpacity=".8" />
+        <path d="M84 36 Q96 72 96 110 Q96 148 84 184" strokeOpacity=".62" />
+      </g>
+    </svg>
+  }
+  return <svg className={className} viewBox="0 0 240 240" fill="none" aria-hidden="true">
+    <g stroke="currentColor" strokeWidth="1.05" strokeLinecap="round">
+      <line x1="0" y1="0" x2="232" y2="18" />
+      <line x1="0" y1="0" x2="210" y2="86" />
+      <line x1="0" y1="0" x2="174" y2="150" />
+      <line x1="0" y1="0" x2="122" y2="198" />
+      <line x1="0" y1="0" x2="62" y2="226" />
+      <line x1="0" y1="0" x2="14" y2="236" />
+      <path d="M46 0 Q44 18 36 32 Q24 44 0 48" />
+      <path d="M90 0 Q88 32 72 58 Q56 80 34 88 Q18 94 0 96" />
+      <path d="M138 0 Q134 48 112 88 Q88 126 52 138 Q26 146 0 148" />
+      <path d="M186 0 Q182 68 152 120 Q118 168 68 186 Q34 198 0 202" strokeOpacity=".78" />
+      <path d="M226 0 Q220 82 186 146 Q146 206 86 226" strokeOpacity=".5" />
+    </g>
+  </svg>
+}
+
+const COVER_PATTERNS = ['waves', 'sun', 'arch', 'horizon']
+function bookPatternFor(book) {
+  const seed = `${book.id || ''}${book.title || ''}`
+  let hash = 0
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) % 997
+  return COVER_PATTERNS[hash % COVER_PATTERNS.length]
+}
+
+function BookCover({ book, size = 'md', showRibbon = false }) {
   const [imgFailed, setImgFailed] = useState(false)
   useEffect(() => setImgFailed(false), [book.coverUrl])
   const showImage = Boolean(book.coverUrl) && !imgFailed
-  return <div className={`book-cover book-cover-${size}`} style={{ '--book-color': book.color || palette[0] }}>
-    {showImage
-      ? <img src={book.coverUrl} alt="" loading="lazy" onError={() => setImgFailed(true)} />
-      : <div className="book-cover-fallback">
-        <span className="book-cover-crease" aria-hidden="true" />
-        <span className="book-cover-band" aria-hidden="true" />
-        <b>{book.title}</b>
-        {book.author && <small>{book.author}</small>}
-      </div>}
+  const pattern = bookPatternFor(book)
+  return <div className={`book-cover book-cover-${size} cover-art-${pattern}`} style={{ '--book-color': book.color || palette[0] }}>
+    {showRibbon && <span className="book-ribbon" aria-hidden="true" />}
+    <div className="book-cover-face">
+      {showImage
+        ? <img src={book.coverUrl} alt="" loading="lazy" onError={() => setImgFailed(true)} />
+        : <div className="book-cover-fallback">
+          <span className="book-cover-crease" aria-hidden="true" />
+          <div className="book-cover-copy">
+            <b>{book.title}</b>
+            {book.author && <small>{book.author}</small>}
+          </div>
+          <div className="book-cover-motif" aria-hidden="true"><i /><i /><i /></div>
+        </div>}
+    </div>
+    <span className="book-paper-edge" aria-hidden="true" />
   </div>
 }
 
@@ -515,90 +504,145 @@ function StarRating({ value = 0, onChange, readOnly = false }) {
   </div>
 }
 
-function LibraryPage({ books, selectedBookId, onSelectBook, onAdd, onEdit, onDelete, onPatch }) {
+function ShelfPlant() {
+  return <div className="shelf-plant" aria-hidden="true">
+    <div className="plant-leaves">
+      <i className="leaf l1" /><i className="leaf l2" /><i className="leaf l3" /><i className="leaf l4" /><i className="leaf l5" />
+    </div>
+    <span className="plant-pot"><i className="pot-rim" /></span>
+  </div>
+}
+
+function ShelfCandle() {
+  return <div className="shelf-candle" aria-hidden="true">
+    <span className="candle-halo" />
+    <span className="candle-flame" />
+    <span className="candle-wick" />
+    <span className="candle-body"><i className="candle-band" /></span>
+  </div>
+}
+
+function ShelfCat() {
+  return <div className="shelf-cat" aria-hidden="true">
+    <span className="cat-tail" />
+    <span className="cat-body" />
+    <span className="cat-head">
+      <i className="cat-ear left" />
+      <i className="cat-ear right" />
+      <i className="cat-eye left" />
+      <i className="cat-eye right" />
+    </span>
+  </div>
+}
+
+function RealisticSpine({ book, index, pulled, onSelect }) {
+  const pages = Math.max(120, Number(book.totalPages) || 240)
+  const height = 114 + ((pages * 13 + index * 29) % 34)
+  const width = 28 + ((pages + index * 11) % 12)
+  const progress = bookProgress(book)
+  return <button
+    type="button"
+    role="listitem"
+    className={`shelf-spine ${pulled ? 'is-pulled' : ''} spine-${book.status}`}
+    style={{ '--spine-color': book.color || palette[index % palette.length], '--spine-h': `${height}px`, '--spine-w': `${width}px`, '--i': index }}
+    aria-label={`${book.title}${book.author ? ` by ${book.author}` : ''}, ${bookStatusLabel(book.status)}, ${progress}% read`}
+    aria-pressed={pulled}
+    onClick={() => onSelect(book)}
+  >
+    <span className="spine-tip" aria-hidden="true">{book.title}</span>
+    <span className="spine-band top" aria-hidden="true" />
+    <span className="shelf-spine-title">{book.title}</span>
+    {book.status === 'finished' && <span className="spine-status-dot finished" aria-hidden="true" title="Finished" />}
+    {book.status === 'reading' && <span className="spine-progress-pip" style={{ '--p': `${progress}%` }} aria-hidden="true" />}
+    <span className="spine-band bottom" aria-hidden="true" />
+  </button>
+}
+
+const BOOKS_PER_SHELF = 14
+
+function LibraryPage({ books, theme, selectedBookId, onSelectBook, onAdd, onEdit, onDelete, onPatch }) {
   const [filter, setFilter] = useState('all')
-  const finished2027 = books.filter((book) => book.status === 'finished' && (!book.finishedDate || book.finishedDate.startsWith('2027-'))).length
+  const [pulseBookId, setPulseBookId] = useState(null)
+  const listSectionRef = useRef(null)
+
+  const finishedBooks = books.filter((book) => book.status === 'finished')
+  const finished2027 = finishedBooks.filter((book) => !book.finishedDate || book.finishedDate.startsWith('2027-')).length
   const totalPagesRead = books.reduce((sum, book) => sum + bookPagesRead(book), 0)
   const readingNow = books.filter((book) => book.status === 'reading')
+  const wantBooks = books.filter((book) => book.status === 'want')
+  const topShelfBooks = books.slice(0, BOOKS_PER_SHELF)
+  const bottomShelfBooks = books.slice(BOOKS_PER_SHELF)
   const counts = {
     all: books.length,
-    want: books.filter((book) => book.status === 'want').length,
+    want: wantBooks.length,
     reading: readingNow.length,
-    finished: books.filter((book) => book.status === 'finished').length,
+    finished: finishedBooks.length,
   }
   const filtered = filter === 'all' ? books : books.filter((book) => book.status === filter)
   const showReadingNow = (filter === 'all' || filter === 'reading') && readingNow.length > 0
   const collectionBooks = filter === 'reading' ? [] : filtered
+  const isSpidey = theme === 'spiderman'
+
+  const bumpPages = (book, current, total) => {
+    const next = safePage(current + 10, total)
+    const patch = { currentPage: next }
+    if (total > 0 && next >= total && book.status !== 'finished') patch.status = 'finished'
+    onPatch(book.id, patch)
+    setPulseBookId(book.id)
+    window.setTimeout(() => setPulseBookId((cur) => cur === book.id ? null : cur), 520)
+  }
 
   return <div className="library-page">
-    <section className="library-hero">
-      <div className="library-hero-copy">
-        <span className="section-kicker">YOUR 2027 READING ROOM</span>
-        <h2>A quiet shelf for a thoughtful year.</h2>
-        <p>Keep the books you love close, follow your pace, and remember what stayed with you.</p>
-        <div className="library-hero-stats">
-          <div className="library-hero-stat">
-            <span><BookOpen size={15} /></span>
-            <div><b>{finished2027}</b><small>{finished2027 === 1 ? 'book finished in 2027' : 'books finished in 2027'}</small></div>
-          </div>
-          <div className="library-hero-stat">
-            <span><Sparkles size={15} /></span>
-            <div><b>{totalPagesRead.toLocaleString()}</b><small>pages read so far</small></div>
-          </div>
+    <section className="bookcase-cabinet" aria-label="Realistic wooden library bookcase">
+      {isSpidey && <div className="bookcase-webs" aria-hidden="true">
+        <WebCornerSvg className="bc-web bc-web-tl" />
+        <WebCornerSvg className="bc-web bc-web-tr" />
+        <WebCornerSvg className="bc-web bc-web-bl" />
+        <WebCornerSvg className="bc-web bc-web-br" />
+        <WebCornerSvg className="bc-web bc-web-drape" variant="drape" />
+        <span className="bc-web-strand" />
+      </div>}
+
+      <div className="shelf-motes" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></div>
+
+      <header className="bookcase-header">
+        <div className="bookcase-title">
+          <h2>Library</h2>
+          <span>{finished2027} finished in 2027 · {totalPagesRead.toLocaleString()} pages read</span>
         </div>
+        <div className="bookcase-actions">
+          <button type="button" className="bookcase-circle-btn" aria-label="Add a book" title="Add a book" onClick={onAdd}><Plus size={15} /></button>
+          <button type="button" className="bookcase-circle-btn" aria-label="Jump to reading list" title="View full list" onClick={() => listSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><ArrowUpRight size={15} /></button>
+        </div>
+      </header>
+
+      <div className="bookcase-tier bookcase-tier-top">
+        <div className="bookcase-row bookcase-row-top">
+          <div className="spine-cluster" role="list" aria-label="Bookshelf row 1">
+            {topShelfBooks.length > 0
+              ? topShelfBooks.map((book, index) => <RealisticSpine key={book.id} book={book} index={index} pulled={selectedBookId === book.id} onSelect={onSelectBook} />)
+              : <span className="shelf-empty-hint">Add your first book to place it here</span>}
+          </div>
+          <ShelfPlant />
+        </div>
+        <div className="bookcase-plank" aria-hidden="true"><span className="plank-bevel" /></div>
       </div>
-      <div className="library-hero-art" aria-hidden="true">
-        <div className="library-art-glow" />
-        <div className="library-art-stack">
-          <i className="stack-book one" />
-          <i className="stack-book two" />
-          <i className="stack-book three" />
-          <i className="stack-book four" />
+
+      <div className="bookcase-tier bookcase-tier-bottom">
+        <div className="bookcase-row bookcase-row-bottom">
+          <div className="spine-cluster" role="list" aria-label="Bookshelf row 2">
+            {bottomShelfBooks.map((book, index) => <RealisticSpine key={book.id} book={book} index={index + BOOKS_PER_SHELF} pulled={selectedBookId === book.id} onSelect={onSelectBook} />)}
+          </div>
+          <div className="bookcase-decor">
+            <ShelfCandle />
+            <ShelfCat />
+          </div>
         </div>
-        <BrandMark className="library-art-mark" />
+        <div className="bookcase-plank bottom" aria-hidden="true"><span className="plank-bevel" /></div>
       </div>
     </section>
 
-    {books.length > 0 && <section className="card library-shelf-card" aria-label="Wooden bookshelf">
-      <div className="card-heading compact-heading library-shelf-head">
-        <div>
-          <div className="section-kicker">YOUR COLLECTION</div>
-          <h2>The bookshelf</h2>
-          <p>Click a spine to pull the book out and view your notes.</p>
-        </div>
-        <span className="soft-count">{books.length} {books.length === 1 ? 'book' : 'books'}</span>
-      </div>
-      <div className="bookshelf-wrap">
-        <div className="bookshelf-row" role="list">
-          {books.map((book, index) => {
-            const pages = Math.max(120, Number(book.totalPages) || 240)
-            const height = 132 + ((pages * 13 + index * 29) % 44)
-            const width = 34 + ((pages + index * 17) % 18)
-            const pulled = selectedBookId === book.id
-            const progress = bookProgress(book)
-            return <button
-              key={book.id}
-              type="button"
-              role="listitem"
-              className={`book-spine ${pulled ? 'is-pulled' : ''} spine-${book.status}`}
-              style={{ '--spine-color': book.color || palette[index % palette.length], '--spine-h': `${height}px`, '--spine-w': `${width}px` }}
-              aria-label={`${book.title}${book.author ? ` by ${book.author}` : ''}, ${bookStatusLabel(book.status)}, ${progress}% read`}
-              aria-pressed={pulled}
-              onClick={() => onSelectBook(book)}
-            >
-              <span className="spine-band top" aria-hidden="true" />
-              <span className="spine-title">{book.title}</span>
-              {book.status === 'finished' && <span className="spine-status-dot finished" aria-hidden="true" title="Finished" />}
-              {book.status === 'reading' && <span className="spine-progress-pip" style={{ '--p': `${progress}%` }} aria-hidden="true" />}
-              <span className="spine-band bottom" aria-hidden="true" />
-            </button>
-          })}
-        </div>
-        <div className="bookshelf-plank" aria-hidden="true"><span className="plank-lip" /></div>
-      </div>
-    </section>}
-
-    <div className="library-section-head">
+    <div className="library-section-head" ref={listSectionRef}>
       <div className="filter-tabs library-filters" role="tablist" aria-label="Filter books by status">
         {[{ id: 'all', label: 'All' }, ...BOOK_STATUSES].map((item) => <button key={item.id} type="button" role="tab" aria-selected={filter === item.id} className={filter === item.id ? 'selected' : ''} onClick={() => setFilter(item.id)}>{item.label}<span>{counts[item.id]}</span></button>)}
       </div>
@@ -622,11 +666,11 @@ function LibraryPage({ books, selectedBookId, onSelectBook, onAdd, onEdit, onDel
           <span className="soft-count">{readingNow.length} {readingNow.length === 1 ? 'book' : 'books'}</span>
         </div>
         <div className="reading-grid">
-          {readingNow.map((book) => {
+          {readingNow.map((book, index) => {
             const pct = bookProgress(book)
             const total = Math.max(0, Number(book.totalPages) || 0)
             const current = total > 0 ? Math.min(Math.max(0, Number(book.currentPage) || 0), total) : Math.max(0, Number(book.currentPage) || 0)
-            return <article key={book.id} className="card reading-card">
+            return <article key={book.id} className={`card reading-card ${pulseBookId === book.id ? 'page-bumped' : ''}`} style={{ '--i': index }}>
               <button type="button" className="reading-card-open" onClick={() => onSelectBook(book)} aria-label={`Open ${book.title} details`}>
                 <BookCover book={book} size="lg" />
                 <div className="reading-card-body">
@@ -643,7 +687,7 @@ function LibraryPage({ books, selectedBookId, onSelectBook, onAdd, onEdit, onDel
               </button>
               <div className="reading-card-foot">
                 <div className="reading-quick-btns">
-                  <button type="button" className="button-quiet outlined" onClick={() => onPatch(book.id, { currentPage: safePage(current + 10, total) })}>+10 pages</button>
+                  <button type="button" className="button-quiet outlined" onClick={() => bumpPages(book, current, total)}>+10 pages</button>
                   <button type="button" className="button-quiet" onClick={() => onSelectBook(book)}>Update notes</button>
                 </div>
                 <div className="library-card-actions">
@@ -662,10 +706,10 @@ function LibraryPage({ books, selectedBookId, onSelectBook, onAdd, onEdit, onDel
           <span className="soft-count">{collectionBooks.length} total</span>
         </div>}
         <div className="books-grid">
-          {collectionBooks.map((book) => {
+          {collectionBooks.map((book, index) => {
             const pct = bookProgress(book)
             const pagesRead = bookPagesRead(book)
-            return <article key={book.id} className="card book-list-card">
+            return <article key={book.id} className="card book-list-card" style={{ '--i': index }}>
               <button type="button" className="book-list-main" onClick={() => onSelectBook(book)} aria-label={`Open ${book.title} details`}>
                 <BookCover book={book} size="sm" />
                 <div className="book-list-info">
@@ -690,15 +734,120 @@ function LibraryPage({ books, selectedBookId, onSelectBook, onAdd, onEdit, onDel
         </div>
       </section>}
     </>}
+
+    <section className="library-footer-card">
+      <span className="library-footer-icon"><BookOpen size={16} /></span>
+      <div>
+        <span className="section-kicker">EVENING NOTE</span>
+        <h3>Ten quiet pages before sleep beats waiting for a free weekend.</h3>
+        <p>Keep the candle warm, pick one chapter, and let the year add up.</p>
+      </div>
+      <BrandMark className="library-footer-mark" />
+    </section>
   </div>
 }
 
-function BookDetailModal({ book, today, onClose, onPatch, onEdit, onDelete }) {
+function BookDetailModal({ book, today, onClose, onPatch, onSaveBook, onDelete }) {
+  const [editing, setEditing] = useState(false)
   const [notes, setNotes] = useState(book.notes || '')
   const [pageInput, setPageInput] = useState(String(book.currentPage || 0))
-  useEffect(() => { setNotes(book.notes || ''); setPageInput(String(book.currentPage || 0)) }, [book.id, book.notes, book.currentPage])
+  const notesRef = useRef(notes)
+  const bookNotesRef = useRef(book.notes || '')
+  const bookIdRef = useRef(book.id)
+  notesRef.current = notes
+  bookNotesRef.current = book.notes || ''
+  bookIdRef.current = book.id
+  const [form, setForm] = useState(() => ({
+    title: book.title || '',
+    author: book.author || '',
+    status: book.status || 'want',
+    currentPage: book.currentPage || 0,
+    totalPages: book.totalPages || 0,
+    rating: book.rating || 0,
+    color: book.color || palette[0],
+    coverUrl: book.coverUrl || '',
+    notes: book.notes || '',
+    finishedDate: book.finishedDate || '',
+  }))
+
+  // Only reset form when switching to a different book so background sync never wipes edits.
+  useEffect(() => {
+    setNotes(book.notes || '')
+    setPageInput(String(book.currentPage || 0))
+    setEditing(false)
+    setForm({
+      title: book.title || '',
+      author: book.author || '',
+      status: book.status || 'want',
+      currentPage: book.currentPage || 0,
+      totalPages: book.totalPages || 0,
+      rating: book.rating || 0,
+      color: book.color || palette[0],
+      coverUrl: book.coverUrl || '',
+      notes: book.notes || '',
+      finishedDate: book.finishedDate || '',
+    })
+  }, [book.id])
+
+  // Keep page input aligned when cloud sync or quick buttons update progress.
+  useEffect(() => { setPageInput(String(book.currentPage || 0)) }, [book.currentPage])
+
+  // Auto-save margin notes shortly after typing stops (and on hide/unmount) so phone edits sync reliably.
+  useEffect(() => {
+    if (editing || notes === (book.notes || '')) return undefined
+    const timer = window.setTimeout(() => onPatch(book.id, { notes }), 400)
+    return () => window.clearTimeout(timer)
+  }, [notes, editing, book.id, book.notes])
+
+  useEffect(() => {
+    const flushNotes = () => {
+      if (!editing && notesRef.current !== bookNotesRef.current) onPatch(bookIdRef.current, { notes: notesRef.current })
+    }
+    const onVis = () => { if (document.visibilityState === 'hidden') flushNotes() }
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('pagehide', flushNotes)
+    return () => {
+      document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener('pagehide', flushNotes)
+      flushNotes()
+    }
+  }, [editing])
+
+  const openEditor = () => {
+    setForm({
+      title: book.title || '',
+      author: book.author || '',
+      status: book.status || 'want',
+      currentPage: book.currentPage || 0,
+      totalPages: book.totalPages || 0,
+      rating: book.rating || 0,
+      color: book.color || palette[0],
+      coverUrl: book.coverUrl || '',
+      notes,
+      finishedDate: book.finishedDate || '',
+    })
+    setEditing(true)
+  }
+
+  const flushNotesAndClose = () => {
+    if (!editing && notes !== (book.notes || '')) onPatch(book.id, { notes })
+    onClose()
+  }
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      if (editing) setEditing(false)
+      else flushNotesAndClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   const total = Math.max(0, Number(book.totalPages) || 0)
   const pct = bookProgress(book)
+  const pattern = bookPatternFor(book)
+  const setField = (key, value) => setForm((current) => ({ ...current, [key]: value }))
 
   const commitPage = (next) => {
     const clamped = safePage(next, total)
@@ -718,64 +867,187 @@ function BookDetailModal({ book, today, onClose, onPatch, onEdit, onDelete }) {
     if (status === 'finished') {
       patch.finishedDate = book.finishedDate || safeBookDate(today)
       if (total > 0) patch.currentPage = total
-    } else if (status === 'want') {
-      patch.finishedDate = ''
     } else {
       patch.finishedDate = ''
     }
     onPatch(book.id, patch)
   }
 
-  return <ModalShell onClose={onClose}><div className="modal-content book-detail-modal">
-    <div className="modal-header">
-      <div className="book-detail-head">
-        <BookCover book={book} size="sm" />
-        <div>
-          <span className="section-kicker">BOOK DETAILS</span>
-          <h2>{book.title}</h2>
-          {book.author && <p className="book-detail-author">{book.author}</p>}
+  const submitEdit = (event) => {
+    event.preventDefault()
+    if (!form.title.trim()) return
+    const nextTotal = Math.max(0, Math.round(Number(form.totalPages) || 0))
+    const nextCurrent = form.status === 'finished' && nextTotal > 0 ? nextTotal : safePage(form.currentPage, nextTotal)
+    const nextFinished = form.status === 'finished' ? (form.finishedDate || safeBookDate(today)) : ''
+    onSaveBook({
+      ...book,
+      ...form,
+      title: form.title.trim(),
+      author: form.author.trim(),
+      coverUrl: form.coverUrl.trim(),
+      notes: form.notes.trim(),
+      totalPages: nextTotal,
+      currentPage: nextCurrent,
+      rating: Math.max(0, Math.min(5, Number(form.rating) || 0)),
+      finishedDate: nextFinished,
+    })
+    setEditing(false)
+  }
+
+  return <div className="open-book-backdrop" onMouseDown={(event) => event.target === event.currentTarget && flushNotesAndClose()}>
+    <div className={`open-book-stage ${editing ? 'is-editing' : ''}`} role="dialog" aria-modal="true" aria-label={book.title} style={{ '--book-color': book.color || palette[0] }}>
+      <div className="open-book-3d">
+        {/* Hardcover front flap that flips open in 3D when the book comes forward */}
+        <div className={`open-book-cover-flap cover-art-${pattern}`} aria-hidden="true">
+          <div className="flap-front">
+            {book.coverUrl
+              ? <img src={book.coverUrl} alt="" />
+              : <div className="book-cover-fallback">
+                <span className="book-cover-crease" />
+                <div className="book-cover-copy">
+                  <b>{book.title}</b>
+                  {book.author && <small>{book.author}</small>}
+                </div>
+                <div className="book-cover-motif"><i /><i /><i /></div>
+              </div>}
+          </div>
+          <div className="flap-back" />
+        </div>
+
+        {/* Open hardcover binding housing two cream paper pages */}
+        <div className="open-book-shell">
+          <span className="open-book-ribbon" aria-hidden="true" />
+          <span className="open-book-spine-shadow" aria-hidden="true" />
+          <button type="button" className="open-book-close" aria-label="Close book" onClick={flushNotesAndClose}><X size={16} /></button>
+
+          {!editing ? <>
+            <div className="open-page open-page-left">
+              <div className="open-page-top">
+                <span className="open-page-kicker">{bookStatusLabel(book.status)}</span>
+                <h2>{book.title}</h2>
+                {book.author && <p className="open-page-author">by {book.author}</p>}
+              </div>
+
+              <div className="open-page-divider" aria-hidden="true"><i /><span>✦</span><i /></div>
+
+              <div className="open-page-block">
+                <span className="open-page-label">Reading status</span>
+                <div className="open-status-pills" role="group" aria-label="Reading status">
+                  {BOOK_STATUSES.map((item) => <button key={item.id} type="button" className={book.status === item.id ? 'active' : ''} aria-pressed={book.status === item.id} onClick={() => changeStatus(item.id)}>{item.label}</button>)}
+                </div>
+              </div>
+
+              <div className="open-progress-panel">
+                <div className="open-progress-left">
+                  <span className="open-page-label">Current page</span>
+                  <div className="open-page-stepper">
+                    <button type="button" aria-label="Go back 10 pages" onClick={() => commitPage((Number(pageInput) || 0) - 10)}>−10</button>
+                    <input type="number" min="0" max={total || undefined} aria-label="Current page number" value={pageInput} onChange={(event) => setPageInput(event.target.value)} onBlur={() => commitPage(pageInput)} onKeyDown={(event) => { if (event.key === 'Enter') commitPage(pageInput) }} />
+                    <span>{total > 0 ? `/ ${total}` : 'pg'}</span>
+                    <button type="button" aria-label="Advance 10 pages" onClick={() => commitPage((Number(pageInput) || 0) + 10)}>+10</button>
+                  </div>
+                </div>
+                <Ring value={pct} size={52} stroke={4.5} color={book.color || '#347858'} track="#e4dac8"><span className="open-ring-label">{pct}%</span></Ring>
+              </div>
+
+              <div className="open-page-block">
+                <div className="open-label-row"><span className="open-page-label">Your rating</span>{book.rating > 0 && <small>{book.rating} of 5</small>}</div>
+                <StarRating value={book.rating || 0} onChange={(rating) => onPatch(book.id, { rating })} />
+              </div>
+
+              <span className="open-page-num">1</span>
+            </div>
+
+            <div className="open-page open-page-right">
+              <div className="open-page-top">
+                <span className="open-page-kicker">NOTES &amp; HIGHLIGHTS</span>
+                <h3>From the margins</h3>
+              </div>
+
+              <label className="open-notes-wrap" aria-label="Book notes and takeaways">
+                <textarea
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  onBlur={() => { if (notes !== (book.notes || '')) onPatch(book.id, { notes }) }}
+                  placeholder="Write down quotes, thoughts, or what stayed with you…"
+                  maxLength={800}
+                />
+              </label>
+
+              <div className="open-page-actions">
+                <button type="button" className="open-btn open-btn-danger" onClick={() => onDelete(book)}><Trash2 size={13} /> Delete</button>
+                <div className="open-page-actions-right">
+                  <button type="button" className="open-btn open-btn-edit" onClick={openEditor}><Pencil size={13} /> Edit book</button>
+                  <button type="button" className="open-btn open-btn-save" onClick={flushNotesAndClose}>Close <Check size={13} /></button>
+                </div>
+              </div>
+
+              <span className="open-page-num">2</span>
+            </div>
+          </> : <form className="open-book-edit-form" onSubmit={submitEdit}>
+            <div className="open-page open-page-left">
+              <div className="open-page-top">
+                <span className="open-page-kicker">EDIT DETAILS</span>
+                <h3>Update this book</h3>
+              </div>
+
+              <label className="open-field">Title
+                <input autoFocus required maxLength={100} value={form.title} onChange={(e) => setField('title', e.target.value)} placeholder="Book title" />
+              </label>
+              <label className="open-field">Author
+                <input maxLength={80} value={form.author} onChange={(e) => setField('author', e.target.value)} placeholder="Author name" />
+              </label>
+              <div className="open-field-two">
+                <label className="open-field">Status
+                  <select value={form.status} onChange={(e) => setField('status', e.target.value)}>{BOOK_STATUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
+                </label>
+                <label className="open-field">Total pages
+                  <input type="number" min="0" max="10000" value={form.totalPages} onChange={(e) => setField('totalPages', e.target.value)} />
+                </label>
+              </div>
+              <div className="open-field-two">
+                <label className="open-field">Current page
+                  <input type="number" min="0" max={Number(form.totalPages) > 0 ? Number(form.totalPages) : 10000} value={form.currentPage} onChange={(e) => setField('currentPage', e.target.value)} />
+                </label>
+                {form.status === 'finished' && <label className="open-field">Finished date
+                  <input type="date" value={form.finishedDate || safeBookDate(today)} onChange={(e) => setField('finishedDate', e.target.value)} />
+                </label>}
+              </div>
+
+              <span className="open-page-num">1</span>
+            </div>
+
+            <div className="open-page open-page-right">
+              <div className="open-page-top">
+                <span className="open-page-kicker">STYLE &amp; NOTES</span>
+                <h3>Cover &amp; notes</h3>
+              </div>
+
+              <div className="open-field">Cover &amp; spine color
+                <div className="color-choices open-color-choices">{palette.map((color) => <button type="button" className={`color-choice ${form.color === color ? 'chosen' : ''}`} key={color} style={{ background: color }} onClick={() => setField('color', color)} aria-label={`Choose ${color}`}>{form.color === color && <Check size={12} />}</button>)}</div>
+              </div>
+              <label className="open-field">Cover image link
+                <input type="url" value={form.coverUrl} onChange={(e) => setField('coverUrl', e.target.value)} placeholder="https://example.com/book-cover.jpg" />
+              </label>
+              <label className="open-field open-field-grow">Notes
+                <textarea rows="3" maxLength={800} value={form.notes} onChange={(e) => setField('notes', e.target.value)} placeholder="Why you picked this book or key ideas…" />
+              </label>
+
+              <div className="open-page-actions">
+                <button type="button" className="open-btn open-btn-danger" onClick={() => onDelete(book)}><Trash2 size={13} /> Delete</button>
+                <div className="open-page-actions-right">
+                  <button type="button" className="open-btn open-btn-edit" onClick={() => setEditing(false)}>Cancel</button>
+                  <button type="submit" className="open-btn open-btn-save">Save changes <Check size={13} /></button>
+                </div>
+              </div>
+
+              <span className="open-page-num">2</span>
+            </div>
+          </form>}
         </div>
       </div>
-      <button type="button" className="modal-close" aria-label="Close book details" onClick={onClose}><X size={17} /></button>
     </div>
-
-    <div className="book-detail-section">
-      <span className="form-color-label">Status</span>
-      <div className="book-status-switcher" role="group" aria-label="Reading status">
-        {BOOK_STATUSES.map((item) => <button key={item.id} type="button" className={book.status === item.id ? 'active' : ''} aria-pressed={book.status === item.id} onClick={() => changeStatus(item.id)}>{item.label}</button>)}
-      </div>
-    </div>
-
-    <div className="book-detail-progress-box">
-      <div className="book-detail-page-controls">
-        <span className="form-color-label">Current page</span>
-        <div className="page-stepper">
-          <button type="button" className="button-quiet outlined" aria-label="Go back 10 pages" onClick={() => commitPage((Number(pageInput) || 0) - 10)}>−10</button>
-          <input type="number" min="0" max={total || undefined} aria-label="Current page number" value={pageInput} onChange={(event) => setPageInput(event.target.value)} onBlur={() => commitPage(pageInput)} onKeyDown={(event) => { if (event.key === 'Enter') commitPage(pageInput) }} />
-          <span className="page-of">{total > 0 ? `of ${total}` : 'pages'}</span>
-          <button type="button" className="button-quiet outlined" aria-label="Advance 10 pages" onClick={() => commitPage((Number(pageInput) || 0) + 10)}>+10</button>
-        </div>
-      </div>
-      <Ring value={pct} size={56} stroke={5} color={book.color || '#347858'} />
-    </div>
-
-    <div className="book-detail-section">
-      <div className="book-detail-label-row"><span className="form-color-label">Rating</span>{book.rating > 0 && <span className="optional">{book.rating} / 5</span>}</div>
-      <StarRating value={book.rating || 0} onChange={(rating) => onPatch(book.id, { rating })} />
-    </div>
-
-    <label className="form-label">Notes & takeaways <span className="optional">AUTO-SAVED</span>
-      <textarea value={notes} onChange={(event) => setNotes(event.target.value)} onBlur={() => { if (notes !== (book.notes || '')) onPatch(book.id, { notes }) }} placeholder="Write down quotes, thoughts, or what stood out to you…" rows="3" maxLength={800} />
-    </label>
-
-    <div className="modal-actions book-detail-actions">
-      <button type="button" className="button-danger" onClick={() => onDelete(book)}><Trash2 size={14} /> Delete</button>
-      <div className="book-detail-actions-right">
-        <button type="button" className="button-quiet outlined" onClick={() => onEdit(book)}><Pencil size={13} /> Edit details</button>
-        <button type="button" className="button-primary" onClick={() => { if (notes !== (book.notes || '')) onPatch(book.id, { notes }); onClose() }}>Done <Check size={14} /></button>
-      </div>
-    </div>
-  </div></ModalShell>
+  </div>
 }
 
 function BookModal({ book, today, onClose, onSave, onDelete }) {
@@ -865,19 +1137,113 @@ function GoalModal({ goal, month, onClose, onSave }) {
   return <ModalShell onClose={onClose}><form className="modal-content" onSubmit={submit}><div className="modal-header"><div><span className="section-kicker">MONTHLY INTENTION</span><h2>{goal ? 'Edit goal' : 'Set an intention'}</h2></div><button type="button" className="modal-close" onClick={onClose}><X size={17} /></button></div><p className="modal-intro">What would make {MONTHS[month]} feel meaningful?</p><label className="form-label">Your intention<input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Finish one book" required maxLength={90} /></label><div className="modal-actions"><button type="button" className="button-quiet" onClick={onClose}>Cancel</button><button type="submit" className="button-primary">{goal ? 'Save changes' : 'Add intention'} <ArrowRight size={15} /></button></div></form></ModalShell>
 }
 
+function SpiderIcon({ size = 16 }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <ellipse cx="12" cy="13.5" rx="3.2" ry="4.5" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="7.5" r="2" fill="currentColor" stroke="none" />
+    <path d="M9.5 10.5 5 7.5 3.5 4.5" /><path d="M14.5 10.5 19 7.5 20.5 4.5" />
+    <path d="M8.8 12.2 4.5 11.2 2.5 9.5" /><path d="M15.2 12.2 19.5 11.2 21.5 9.5" />
+    <path d="M8.8 14.5 4.5 16 3 19" /><path d="M15.2 14.5 19.5 16 21 19" />
+    <path d="M10 16.8 7 19.5 6.5 21.5" /><path d="M14 16.8 17 19.5 17.5 21.5" />
+  </svg>
+}
+
+function SpidermanFx({ burstKey }) {
+  return <div className="spidey-fx" aria-hidden="true">
+    <WebCornerSvg className="spidey-web spidey-web-tl" />
+    <WebCornerSvg className="spidey-web spidey-web-tr" />
+    <WebCornerSvg className="spidey-web spidey-web-bl" />
+    <WebCornerSvg className="spidey-web spidey-web-br" />
+    <WebCornerSvg className="spidey-web spidey-web-drape-top" variant="drape" />
+    <WebCornerSvg className="spidey-web spidey-web-drape-bottom" variant="drape" />
+    <WebCornerSvg className="spidey-web spidey-web-mid-l" variant="mid" />
+    <WebCornerSvg className="spidey-web spidey-web-mid-r" variant="mid" />
+    <div className="spidey-swing">
+      <span className="spidey-thread" />
+      <span className="spidey-drop-spider"><SpiderIcon size={20} /></span>
+    </div>
+    <div key={burstKey} className="spidey-burst">
+      <svg viewBox="0 0 240 240" fill="none">
+        <g stroke="currentColor" strokeWidth="1.6">
+          <line x1="120" y1="120" x2="120" y2="10" />
+          <line x1="120" y1="120" x2="200" y2="40" />
+          <line x1="120" y1="120" x2="230" y2="120" />
+          <line x1="120" y1="120" x2="200" y2="200" />
+          <line x1="120" y1="120" x2="120" y2="230" />
+          <line x1="120" y1="120" x2="40" y2="200" />
+          <line x1="120" y1="120" x2="10" y2="120" />
+          <line x1="120" y1="120" x2="40" y2="40" />
+          <circle cx="120" cy="120" r="32" />
+          <circle cx="120" cy="120" r="64" />
+          <circle cx="120" cy="120" r="96" />
+        </g>
+      </svg>
+    </div>
+  </div>
+}
+
+const THEME_OPTIONS = [
+  { id: 'light', label: 'Light', hint: 'Warm cream', icon: Sun },
+  { id: 'dark', label: 'Dark', hint: 'Neutral slate', icon: Moon },
+  { id: 'spiderman', label: 'Spider-Man', hint: 'Web & crimson', icon: SpiderIcon },
+]
+
+function formatSyncTime(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
 function SettingsModal({ settings, onClose, onReset, onDemo, onSaveProfile, onThemeChange }) {
   const [displayName, setDisplayName] = useState(settings.displayName || 'Ajay Hiremath')
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName || 'Personal workspace')
   const [saved, setSaved] = useState(false)
+  const [syncStatus, setSyncStatus] = useState(() => (typeof window !== 'undefined' && window.__habit27SyncStatus) || { state: 'local', email: '', lastSyncedAt: null, error: '' })
+  useEffect(() => {
+    const onStatus = (event) => setSyncStatus(event.detail)
+    window.addEventListener(SYNC_STATUS_EVENT, onStatus)
+    return () => window.removeEventListener(SYNC_STATUS_EVENT, onStatus)
+  }, [])
+  const syncLabel = {
+    synced: 'SYNCED',
+    syncing: 'SYNCING…',
+    offline: 'OFFLINE',
+    error: 'RETRYING',
+    local: 'LOCAL',
+  }[syncStatus.state] || 'LOCAL'
+  const syncDetail = syncStatus.state === 'synced'
+    ? `${syncStatus.email || 'Cloud account'}${syncStatus.lastSyncedAt ? ` · ${formatSyncTime(syncStatus.lastSyncedAt)}` : ''}`
+    : syncStatus.state === 'syncing'
+      ? 'Saving changes across your devices…'
+      : syncStatus.state === 'offline'
+        ? 'Offline — changes stay saved and sync when back online.'
+        : syncStatus.state === 'error'
+          ? (syncStatus.error || 'Will retry automatically.')
+          : 'Saved automatically on this device'
+  const activeTheme = ['dark', 'spiderman'].includes(settings.theme) ? settings.theme : 'light'
   function saveProfile() {
     onSaveProfile({ displayName: displayName.trim() || 'Ajay Hiremath', workspaceName: workspaceName.trim() || 'Personal workspace' })
     setSaved(true)
   }
   return <ModalShell onClose={onClose}><div className="modal-content"><div className="modal-header"><div><span className="section-kicker">HABIT27</span><h2>Your settings</h2></div><button className="modal-close" onClick={onClose}><X size={17} /></button></div><p className="modal-intro">Manage your personal workspace and the account that keeps your progress in sync.</p>
     <div className="profile-editor"><div className="profile-editor-heading"><span className="section-kicker">PROFILE</span>{saved && <span className="profile-saved"><Check size={11} /> Saved</span>}</div><label className="form-label">Your name<input value={displayName} onChange={(event) => { setDisplayName(event.target.value); setSaved(false) }} placeholder="Your name" maxLength={40} /></label><label className="form-label">Workspace name<input value={workspaceName} onChange={(event) => { setWorkspaceName(event.target.value); setSaved(false) }} placeholder="Workspace name" maxLength={40} /></label><button className="button-primary profile-save" onClick={saveProfile}>Save profile <Check size={14} /></button></div>
-    <div className="appearance-row"><span className="appearance-icon">{settings.theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}</span><div><b>Dark mode</b><small>{settings.theme === 'dark' ? 'A softer view for low-light spaces.' : 'Switch to a darker, low-light palette.'}</small></div><button className={`theme-switch ${settings.theme === 'dark' ? 'on' : ''}`} role="switch" aria-checked={settings.theme === 'dark'} aria-label="Dark mode" onClick={() => onThemeChange(settings.theme === 'dark' ? 'light' : 'dark')}><i /></button></div>
-    <a className="settings-info account-settings-link" href="/account"><span><Cloud size={17} /></span><div><b>Email account</b><small>View the email linked to your tracker or sign out.</small></div><span className="account-link-label">OPEN <ArrowRight size={12} /></span></a>
-    <div className="settings-info"><span><Settings2 size={17} /></span><div><b>Local backup</b><small>Saved automatically on this device</small></div><span className="saved-pill"><i /> SAVED</span></div><div className="settings-divider" /><div className="settings-actions"><div><b>Clear tracking history</b><small>Remove every daily check-in. Your habits and goals stay in place.</small></div><button className="button-danger" onClick={onReset}><Trash2 size={14} /> Reset tracking</button></div><div className="settings-actions"><div><b>Restore the demo</b><small>Bring back the sample habits and January progress.</small></div><button className="button-quiet outlined" onClick={onDemo}>Restore sample</button></div><button className="modal-done" onClick={onClose}>Done</button></div></ModalShell>
+    <div className="theme-picker-card">
+      <div className="theme-picker-head">
+        <span className="section-kicker">APPEARANCE</span>
+        <small>{activeTheme === 'spiderman' ? 'With great habits comes great consistency.' : activeTheme === 'dark' ? 'Neutral low-light palette.' : 'Calm daylight palette.'}</small>
+      </div>
+      <div className="theme-options" role="radiogroup" aria-label="Color theme">
+        {THEME_OPTIONS.map(({ id, label, hint, icon: Icon }) => <button key={id} type="button" role="radio" aria-checked={activeTheme === id} className={`theme-option theme-opt-${id} ${activeTheme === id ? 'selected' : ''}`} onClick={() => onThemeChange(id)}>
+          <span className="theme-option-icon"><Icon size={15} /></span>
+          <b>{label}</b>
+          <small>{hint}</small>
+          {activeTheme === id && <span className="theme-option-check" aria-hidden="true"><Check size={10} /></span>}
+        </button>)}
+      </div>
+    </div>
+    <a className="settings-info account-settings-link" href="/account"><span><Cloud size={17} /></span><div><b>Email account</b><small>{syncStatus.email || 'View the email linked to your tracker or sign out.'}</small></div><span className="account-link-label">OPEN <ArrowRight size={12} /></span></a>
+    <div className={`settings-info sync-status-row sync-${syncStatus.state}`}><span><Settings2 size={17} /></span><div><b>Cloud &amp; local sync</b><small>{syncDetail}</small></div><div className="sync-status-actions"><span className="saved-pill"><i /> {syncLabel}</span>{syncStatus.state !== 'local' && <button type="button" className="sync-now-btn" disabled={syncStatus.state === 'syncing'} onClick={() => window.dispatchEvent(new CustomEvent(SYNC_NOW_EVENT))}>Sync now</button>}</div></div><div className="settings-divider" /><div className="settings-actions"><div><b>Clear tracking history</b><small>Remove every daily check-in. Your habits and goals stay in place.</small></div><button className="button-danger" onClick={onReset}><Trash2 size={14} /> Reset tracking</button></div><div className="settings-actions"><div><b>Restore the demo</b><small>Bring back the sample habits and January progress.</small></div><button className="button-quiet outlined" onClick={onDemo}>Restore sample</button></div><button className="modal-done" onClick={onClose}>Done</button></div></ModalShell>
 }
 
 function ModalShell({ children, onClose }) {
@@ -906,24 +1272,18 @@ export default function App() {
     window.addEventListener(DATA_REPLACED_EVENT, restoreCloudData)
     return () => window.removeEventListener(DATA_REPLACED_EVENT, restoreCloudData)
   }, [])
+  const [spideyBurst, setSpideyBurst] = useState(0)
+  const theme = ['dark', 'spiderman'].includes(data.settings.theme) ? data.settings.theme : 'light'
   useEffect(() => {
-    const theme = data.settings.theme === 'dark' ? 'dark' : 'light'
     document.documentElement.dataset.theme = theme
-    document.documentElement.style.colorScheme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0d0e0e' : '#f7f8f4')
-  }, [data.settings.theme])
+    document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark'
+    const themeColor = theme === 'spiderman' ? '#0b1021' : theme === 'dark' ? '#0d0e0e' : '#f7f8f4'
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor)
+  }, [theme])
   const stats = useMemo(() => monthlyStats(data, 2027, month), [data, month])
   const monthKey = `2027-${String(month + 1).padStart(2, '0')}`
   const goals = data.goals[monthKey] || []
   const saveProfile = (profile) => setData((current) => ({ ...current, settings: { ...current.settings, ...profile } }))
-  const saveVision = (vision) => setData((current) => {
-    const visions = current.visionBoard || []
-    return { ...current, visionBoard: visions.some((item) => item.id === vision.id) ? visions.map((item) => item.id === vision.id ? vision : item) : [...visions, vision] }
-  })
-  const deleteVision = (vision) => {
-    if (window.confirm(`Remove “${vision.title}” from your vision board?`)) setData((current) => ({ ...current, visionBoard: (current.visionBoard || []).filter((item) => item.id !== vision.id) }))
-  }
-  const toggleVision = (id) => setData((current) => ({ ...current, visionBoard: (current.visionBoard || []).map((vision) => vision.id === id ? { ...vision, done: !vision.done } : vision) }))
   const saveBook = (book) => setData((current) => {
     const books = current.books || []
     return { ...current, books: books.some((item) => item.id === book.id) ? books.map((item) => item.id === book.id ? book : item) : [...books, book] }
@@ -953,6 +1313,7 @@ export default function App() {
   const resetTracking = () => { if (window.confirm('Clear all daily habit check-ins for 2027? This can’t be undone.')) { setData((current) => ({ ...current, records: {} })); setModal(null) } }
   const restoreDemo = () => { if (window.confirm('Restore the original January demo data? This replaces your current habits, goals, and check-ins.')) { setData(freshDemoData()); setMonth(0); setModal(null) } }
   return <div className="app-shell">
+    {theme === 'spiderman' && <SpidermanFx burstKey={spideyBurst} />}
     <Sidebar view={view} setView={setView} habitCount={data.habits.filter((habit) => habit.active).length} displayName={data.settings.displayName} workspaceName={data.settings.workspaceName} onProfileClick={() => setModal({ type: 'settings' })} onSettings={() => setModal({ type: 'settings' })} />
     <main className="main-shell"><Topbar view={view} month={month} setMonth={setMonth} onSettings={() => setModal({ type: 'settings' })} today={today} /><MobileNav view={view} setView={setView} />
       <div className="page-content"><Intro view={view} month={month} stats={stats} onAddHabit={() => setModal({ type: 'habit' })} />
@@ -960,16 +1321,14 @@ export default function App() {
         {view === 'habits' && <HabitsPage habits={data.habits} data={data} month={month} onAdd={() => setModal({ type: 'habit' })} onEdit={(habit) => setModal({ type: 'habit', habit })} onDelete={deleteHabit} />}
         {view === 'statistics' && <StatisticsPage data={data} stats={stats} month={month} />}
         {view === 'year' && <YearOverview data={data} />}
-        {view === 'vision' && <VisionBoardPage visions={data.visionBoard || []} onAdd={() => setModal({ type: 'vision' })} onEdit={(vision) => setModal({ type: 'vision', vision })} onDelete={deleteVision} onToggle={toggleVision} />}
-        {view === 'library' && <LibraryPage books={data.books || []} selectedBookId={modal?.type === 'bookDetail' ? modal.bookId : null} onSelectBook={(book) => setModal({ type: 'bookDetail', bookId: book.id })} onAdd={() => setModal({ type: 'book' })} onEdit={(book) => setModal({ type: 'book', book })} onDelete={deleteBook} onPatch={patchBook} />}
+        {view === 'library' && <LibraryPage books={data.books || []} theme={theme} selectedBookId={modal?.type === 'bookDetail' ? modal.bookId : null} onSelectBook={(book) => setModal({ type: 'bookDetail', bookId: book.id })} onAdd={() => setModal({ type: 'book' })} onEdit={(book) => setModal({ type: 'book', book })} onDelete={deleteBook} onPatch={patchBook} />}
         <footer className="page-footer"><span>© 2027 HABIT27</span><span className="footer-mark">BUILT FOR YOUR BECOMING <BrandMark className="footer-brand-mark" /></span></footer>
       </div>
     </main>
     {modal?.type === 'habit' && <HabitModal habit={modal.habit} onClose={() => setModal(null)} onSave={(habit) => { changeHabit(habit); setModal(null) }} />}
     {modal?.type === 'goal' && <GoalModal goal={modal.goal} month={month} onClose={() => setModal(null)} onSave={saveGoal} />}
-    {modal?.type === 'vision' && <VisionModal vision={modal.vision} onClose={() => setModal(null)} onSave={(vision) => { saveVision(vision); setModal(null) }} />}
     {modal?.type === 'book' && <BookModal book={modal.book} today={today} onClose={() => setModal(null)} onSave={(book) => { saveBook(book); setModal(null) }} onDelete={deleteBook} />}
-    {activeBook && <BookDetailModal book={activeBook} today={today} onClose={() => setModal(null)} onPatch={patchBook} onEdit={(book) => setModal({ type: 'book', book })} onDelete={deleteBook} />}
-    {modal?.type === 'settings' && <SettingsModal settings={data.settings} onClose={() => setModal(null)} onReset={resetTracking} onDemo={restoreDemo} onSaveProfile={saveProfile} onThemeChange={(theme) => setData((current) => ({ ...current, settings: { ...current.settings, theme } }))} />}
+    {activeBook && <BookDetailModal book={activeBook} today={today} onClose={() => setModal(null)} onPatch={patchBook} onSaveBook={saveBook} onDelete={deleteBook} />}
+    {modal?.type === 'settings' && <SettingsModal settings={data.settings} onClose={() => setModal(null)} onReset={resetTracking} onDemo={restoreDemo} onSaveProfile={saveProfile} onThemeChange={(nextTheme) => { if (nextTheme === 'spiderman') setSpideyBurst((n) => n + 1); setData((current) => ({ ...current, settings: { ...current.settings, theme: nextTheme } })) }} />}
   </div>
 }
