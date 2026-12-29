@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen,
   Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud,
@@ -9,7 +9,7 @@ import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, freshDemoData, getStreak, habitHasStarted, loadData, monthlyStats, palette, percent, saveData } from './data.js'
+import { countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, freshDemoData, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData } from './data.js'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -382,18 +382,19 @@ function YearOverview({ data }) {
   const total = monthly.reduce((sum, item) => sum + item.completed, 0)
   const annualPossible = Array.from({ length: 12 }, (_, month) => countHabitOpportunities(habits, 2027, month, monthCount(2027, month))).reduce((sum, opportunities) => sum + opportunities, 0)
   const best = monthly.reduce((prev, current) => current.rate > prev.rate ? current : prev, monthly[0])
-  const firstWeekdayOffset = (new Date(2027, 0, 1).getDay() + 6) % 7
-  const heat = Array.from({ length: firstWeekdayOffset }, () => null)
-  for (let index = 0; index < 365; index += 1) {
-    const date = new Date(2027, 0, index + 1)
-    const key = dateKey(2027, date.getMonth(), date.getDate())
-    const done = (data.records[key] || []).filter((id) => habits.some((habit) => habit.id === id && habitHasStarted(habit, key))).length
-    heat.push({ key, done, rate: percent(done, habits.length) })
-  }
-  while (heat.length % 7) heat.push(null)
-  const heatColumns = Array.from({ length: Math.ceil(heat.length / 7) }, (_, week) => heat.slice(week * 7, (week + 1) * 7))
-  let daysBeforeMonth = 0
-  const monthWeekStarts = MONTHS.map((_, index) => { const week = Math.floor((firstWeekdayOffset + daysBeforeMonth) / 7) + 1; daysBeforeMonth += monthCount(2027, index); return week })
+  const heatMonths = MONTHS.map((fullName, monthIndex) => {
+    const days = monthCount(2027, monthIndex)
+    const offset = (new Date(2027, monthIndex, 1).getDay() + 6) % 7
+    const cells = Array.from({ length: offset }, () => null)
+    for (let day = 1; day <= days; day += 1) {
+      const key = dateKey(2027, monthIndex, day)
+      const done = (data.records[key] || []).filter((id) => habits.some((habit) => habit.id === id && habitHasStarted(habit, key))).length
+      cells.push({ key, done, rate: percent(done, habits.length) })
+    }
+    while (cells.length % 7) cells.push(null)
+    const columns = Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, (week + 1) * 7))
+    return { label: SHORT_MONTHS[monthIndex], fullName, columns }
+  })
   const monthsByQuarter = [monthly.slice(0, 4), monthly.slice(4, 8), monthly.slice(8, 12)]
   return <div className="year-page">
     <div className="year-summary-grid">
@@ -402,8 +403,8 @@ function YearOverview({ data }) {
       <div className="year-fact-card warm"><div className="fact-icon"><Target size={16} /></div><span className="section-kicker">YEARLY CONSISTENCY</span><b>{percent(total, annualPossible)}%</b><span>of all possible check-ins</span><div className="fact-bottom"><span>KEEP YOUR OWN PACE</span><TrendingUp size={14} /></div></div>
     </div>
     <section className="card year-months-card"><div className="card-heading compact-heading"><div><div className="section-kicker">TWELVE CHAPTERS</div><h2>Monthly overview</h2></div><span className="year-mini-pill">2027</span></div><div className="months-grid">{monthsByQuarter.flat().map((item) => <div className={`month-tile ${item.month === 0 ? 'active-month' : ''}`} key={item.month}><div className="month-tile-head"><b>{MONTHS[item.month]}</b><span>{item.rate}%</span></div><div className="month-tile-progress"><i style={{ width: `${item.rate}%` }} /></div><div className="month-tile-foot"><span>{item.completed} check-ins</span><Ring value={item.rate} size={24} stroke={3}><span className="tiny-ring">{item.rate}</span></Ring></div></div>)}</div></section>
-    <section className="card heatmap-card"><div className="card-heading compact-heading"><div><div className="section-kicker">SHOWING UP ADDS UP</div><h2>Your consistency map</h2><p>Each tile is one day in your 2027 story.</p></div><div className="heat-legend"><span>Less</span><i /><i /><i /><i /><span>More</span></div></div>
-      <div className="heatmap-scroll"><div className="heatmap"><div className="heat-day-labels"><span>Mon</span><span /><span>Wed</span><span /><span>Fri</span><span /><span>Sun</span></div><div className="heat-columns">{heatColumns.map((column, colIndex) => <div className="heat-column" key={colIndex}>{Array.from({ length: 7 }, (_, rowIndex) => { const entry = column[rowIndex]; return <div className={`heat-cell ${entry ? `heat-level-${entry.done === 0 ? 0 : entry.done < 3 ? 1 : entry.done < 5 ? 2 : entry.done < 7 ? 3 : 4}` : 'heat-blank'}`} title={entry ? `${entry.key}: ${entry.done} habits completed` : ''} key={rowIndex} /> })}</div>)}</div><div className="heat-month-labels">{SHORT_MONTHS.map((label, index) => <span key={label} style={{ gridColumn: `${monthWeekStarts[index]} / span 3` }}>{label}</span>)}</div></div></div>
+    <section className="card heatmap-card"><div className="card-heading compact-heading"><div><div className="section-kicker">SHOWING UP ADDS UP</div><h2>Your consistency map</h2><p>Each tile is one day in your 2027 story.</p></div><div className="heat-legend"><span>Less</span><i className="heat-level-0" /><i className="heat-level-1" /><i className="heat-level-2" /><i className="heat-level-3" /><i className="heat-level-4" /><span>More</span></div></div>
+      <div className="heatmap-scroll"><div className="heatmap"><div className="heat-day-labels"><span>Mon</span><span /><span>Wed</span><span /><span>Fri</span><span /><span>Sun</span></div><div className="heat-months">{heatMonths.map((monthBlock) => <div className="heat-month" key={monthBlock.label}><div className="heat-month-grid" style={{ '--cols': monthBlock.columns.length }}>{monthBlock.columns.map((column, colIndex) => <div className="heat-column" key={colIndex}>{Array.from({ length: 7 }, (_, rowIndex) => { const entry = column[rowIndex]; const level = !entry ? -1 : entry.done === 0 ? 0 : entry.rate < 34 ? 1 : entry.rate < 67 ? 2 : entry.rate < 100 ? 3 : 4; return <div className={`heat-cell ${entry ? `heat-level-${level}` : 'heat-blank'}`} title={entry ? `${entry.key}: ${entry.done} of ${habits.length} habits completed` : ''} key={rowIndex} /> })}</div>)}</div><span className="heat-month-label">{monthBlock.label}</span></div>)}</div></div></div>
       <div className="heat-foot"><span><span className="heat-foot-mark"><Check size={10} /></span> {total} habits completed so far</span><span className="heat-foot-right">A little done is still done.</span></div>
     </section>
   </div>
@@ -890,9 +891,18 @@ export default function App() {
   const [month, setMonth] = useState(0)
   const [modal, setModal] = useState(null)
   const today = useToday()
-  useEffect(() => saveData(data), [data])
+  const lastDataRef = useRef(data)
   useEffect(() => {
-    const restoreCloudData = (event) => setData(event.detail)
+    if (lastDataRef.current === data) return
+    lastDataRef.current = data
+    saveData(data)
+  }, [data])
+  useEffect(() => {
+    const restoreCloudData = (event) => {
+      const normalized = normalizeData(event.detail)
+      lastDataRef.current = normalized
+      setData(normalized)
+    }
     window.addEventListener(DATA_REPLACED_EVENT, restoreCloudData)
     return () => window.removeEventListener(DATA_REPLACED_EVENT, restoreCloudData)
   }, [])

@@ -62,21 +62,25 @@ const defaults = {
   books: defaultBooks,
 }
 
+export function normalizeData(parsed) {
+  if (!parsed || typeof parsed !== 'object') return structuredClone(defaults)
+  const settings = { ...defaults.settings, ...(parsed.settings || {}) }
+  if (settings.displayName === 'Alex Morgan') settings.displayName = defaults.settings.displayName
+  return {
+    habits: Array.isArray(parsed.habits) ? parsed.habits : structuredClone(defaultHabits),
+    records: parsed.records && typeof parsed.records === 'object' ? parsed.records : {},
+    goals: parsed.goals && typeof parsed.goals === 'object' ? parsed.goals : {},
+    settings,
+    visionBoard: Array.isArray(parsed.visionBoard) ? parsed.visionBoard : structuredClone(defaults.visionBoard),
+    books: Array.isArray(parsed.books) ? parsed.books : structuredClone(defaultBooks),
+  }
+}
+
 export function loadData() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return structuredClone(defaults)
-    const parsed = JSON.parse(raw)
-    const settings = { ...defaults.settings, ...(parsed.settings || {}) }
-    if (settings.displayName === 'Alex Morgan') settings.displayName = defaults.settings.displayName
-    return {
-      habits: Array.isArray(parsed.habits) ? parsed.habits : structuredClone(defaultHabits),
-      records: parsed.records && typeof parsed.records === 'object' ? parsed.records : {},
-      goals: parsed.goals && typeof parsed.goals === 'object' ? parsed.goals : {},
-      settings,
-      visionBoard: Array.isArray(parsed.visionBoard) ? parsed.visionBoard : structuredClone(defaults.visionBoard),
-      books: Array.isArray(parsed.books) ? parsed.books : structuredClone(defaultBooks),
-    }
+    return normalizeData(JSON.parse(raw))
   } catch {
     return structuredClone(defaults)
   }
