@@ -48,6 +48,58 @@ export const defaultBooks = [
   { id: 'b5', title: 'The Alchemist', author: 'Paulo Coelho', status: 'want', currentPage: 0, totalPages: 208, rating: 0, color: '#b3829b', coverUrl: '', notes: '', finishedDate: '', addedDate: '2027-01-10' },
 ]
 
+export const defaultSleepRoom = {
+  lightsOn: true,
+  brightness: 60,
+  color: 'warm-yellow',
+  scene: 'night',
+  bedtime: '23:00',
+  autoSleepTime: '22:30',
+  wakeTime: '07:00',
+  remindersEnabled: true,
+  preferredScene: 'night',
+  framePhoto: '',
+  frameOrientation: 'vertical',
+  frameSize: 100,
+}
+
+export const MONEY_INCOME_SOURCES = [
+  'Pocket Money',
+  'Money from Parents',
+  'Money from Family',
+  'Scholarship',
+  'Gifts',
+  'Part-time Work',
+  'Freelancing',
+  'Other',
+]
+
+export const MONEY_EXPENSE_CATEGORIES = [
+  'Food & Snacks',
+  'College Expenses',
+  'Transportation',
+  'Shopping',
+  'Entertainment',
+  'Mobile Recharge',
+  'Internet',
+  'Education & Books',
+  'Personal Care',
+  'Friends & Outings',
+  'Other',
+]
+
+export const MONEY_PAYMENT_METHODS = ['UPI', 'Cash', 'Debit Card', 'Credit Card']
+
+export const defaultMoney = {
+  transactions: [],
+  savingsGoals: [],
+  budgets: {
+    monthlyLimit: 0,
+    weeklyLimit: 0,
+    categories: {},
+  },
+}
+
 const defaults = {
   habits: defaultHabits,
   records: seededRecords(),
@@ -59,7 +111,7 @@ const defaults = {
       { id: 'g4', title: 'Keep a consistent sleep routine', done: false },
     ],
   },
-  settings: { weekStartsOn: 1, displayName: 'Ajay Hiremath', workspaceName: 'Personal workspace', theme: 'light' },
+  settings: { weekStartsOn: 1, displayName: 'Ajay Hiremath', workspaceName: 'Personal workspace', theme: 'light', sleepGoalHours: 8, sleepRoom: defaultSleepRoom },
   visionBoard: [
     { id: 'v1', title: 'Become a confident developer', area: 'Career', description: 'Build useful projects and keep learning Java.', affirmation: 'I grow through focused practice.', imageUrl: '', done: false },
     { id: 'v2', title: 'Feel strong and energized', area: 'Wellbeing', description: 'Move, hydrate, and rest with care.', affirmation: 'I show up for my wellbeing.', imageUrl: '', done: false },
@@ -69,12 +121,156 @@ const defaults = {
     { id: 'v6', title: 'Show up for my people', area: 'Relationships', description: 'Be present with family and friends.', affirmation: 'Time and attention are my best gifts.', imageUrl: '', done: false },
   ],
   books: defaultBooks,
+  sleepLogs: [],
+  money: defaultMoney,
+}
+
+function normalizeSleepLogs(rawLogs) {
+  if (!Array.isArray(rawLogs)) return []
+  const validQualities = ['excellent', 'good', 'average', 'poor']
+  return rawLogs
+    .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
+    .map((item) => {
+      const bedtime = typeof item.bedtime === 'string' && /^\d{2}:\d{2}$/.test(item.bedtime) ? item.bedtime : '23:00'
+      const wakeTime = typeof item.wakeTime === 'string' && /^\d{2}:\d{2}$/.test(item.wakeTime) ? item.wakeTime : '07:00'
+      const rawMins = Number(item.durationMinutes)
+      const durationMinutes = Number.isFinite(rawMins) && rawMins > 0 ? Math.round(rawMins) : calcSleepMinutes(bedtime, wakeTime)
+      return {
+        id: item.id.trim(),
+        date: item.date,
+        bedtime,
+        wakeTime,
+        durationMinutes,
+        quality: validQualities.includes(item.quality) ? item.quality : 'good',
+        notes: typeof item.notes === 'string' ? item.notes : '',
+      }
+    })
+}
+
+function safeFramePhoto(value) {
+  return typeof value === 'string' && /^(data:image\/|https?:\/\/)/i.test(value.trim()) ? value.trim() : ''
+}
+
+function normalizeFrameSize(value) {
+  if (value === '' || value === null || value === undefined) return 100
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.max(60, Math.min(160, Math.round(n))) : 100
+}
+
+function normalizeAmount(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num < 0) return 0
+  return Math.round(num * 100) / 100
+}
+
+function normalizeMoney(rawMoney) {
+  if (!rawMoney || typeof rawMoney !== 'object') return structuredClone(defaultMoney)
+  const validPayment = (value) => {
+    if (value === 'Card') return 'Debit Card'
+    return MONEY_PAYMENT_METHODS.includes(value) ? value : 'UPI'
+  }
+  const transactions = Array.isArray(rawMoney.transactions)
+    ? rawMoney.transactions
+      .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() && (item.type === 'income' || item.type === 'expense') && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
+      .map((item) => {
+        const amount = normalizeAmount(item.amount)
+        const allowedList = item.type === 'income' ? MONEY_INCOME_SOURCES : MONEY_EXPENSE_CATEGORIES
+        const category = allowedList.includes(item.category) ? item.category : 'Other'
+        return {
+          id: item.id.trim(),
+          type: item.type,
+          amount,
+          category,
+          date: item.date,
+          paymentMethod: validPayment(item.paymentMethod),
+          description: typeof item.description === 'string' ? item.description : '',
+        }
+      })
+      .filter((item) => item.amount > 0)
+    : []
+
+  const savingsGoals = Array.isArray(rawMoney.savingsGoals)
+    ? rawMoney.savingsGoals
+      .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() && typeof item.name === 'string' && item.name.trim())
+      .map((item) => {
+        const targetAmount = normalizeAmount(item.targetAmount)
+        const contributions = Array.isArray(item.contributions)
+          ? item.contributions
+            .filter((c) => c && typeof c === 'object' && typeof c.id === 'string' && c.id.trim() && typeof c.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.date))
+            .map((c) => ({
+              id: c.id.trim(),
+              amount: normalizeAmount(c.amount),
+              date: c.date,
+              note: typeof c.note === 'string' ? c.note : '',
+            }))
+            .filter((c) => c.amount > 0)
+          : []
+        const savedAmount = normalizeAmount(item.savedAmount)
+        const targetDate = typeof item.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.targetDate) ? item.targetDate : ''
+        return {
+          id: item.id.trim(),
+          name: item.name.trim().slice(0, 60),
+          targetAmount: targetAmount > 0 ? targetAmount : 100,
+          savedAmount,
+          targetDate,
+          contributions,
+        }
+      })
+    : []
+
+  const rawBudgets = rawMoney.budgets && typeof rawMoney.budgets === 'object' ? rawMoney.budgets : {}
+  const categories = {}
+  if (rawBudgets.categories && typeof rawBudgets.categories === 'object') {
+    MONEY_EXPENSE_CATEGORIES.forEach((cat) => {
+      const val = normalizeAmount(rawBudgets.categories[cat])
+      if (val > 0) categories[cat] = val
+    })
+  }
+  return {
+    transactions,
+    savingsGoals,
+    budgets: {
+      monthlyLimit: normalizeAmount(rawBudgets.monthlyLimit),
+      weeklyLimit: normalizeAmount(rawBudgets.weeklyLimit),
+      categories,
+    },
+  }
+}
+
+export function formatINR(value, { showDecimals = false } = {}) {
+  const num = Number(value)
+  const safe = Number.isFinite(num) ? num : 0
+  const hasFraction = showDecimals && Math.abs(safe % 1) > 0.004
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: hasFraction ? 2 : 0,
+    maximumFractionDigits: hasFraction ? 2 : 0,
+  }).format(safe)
 }
 
 export function normalizeData(parsed) {
   if (!parsed || typeof parsed !== 'object') return structuredClone(defaults)
   const settings = { ...defaults.settings, ...(parsed.settings || {}) }
   if (settings.displayName === 'Alex Morgan') settings.displayName = defaults.settings.displayName
+  const rawGoal = Number(settings.sleepGoalHours)
+  settings.sleepGoalHours = Number.isFinite(rawGoal) && rawGoal >= 4 && rawGoal <= 12 ? Math.round(rawGoal * 2) / 2 : 8
+  const rawRoom = settings.sleepRoom && typeof settings.sleepRoom === 'object' ? settings.sleepRoom : {}
+  const room = { ...defaultSleepRoom, ...rawRoom }
+  const b = Number(room.brightness)
+  room.brightness = Number.isFinite(b) ? Math.max(0, Math.min(100, Math.round(b))) : defaultSleepRoom.brightness
+  room.lightsOn = Boolean(room.lightsOn)
+  room.remindersEnabled = Boolean(room.remindersEnabled)
+  const validTimes = ['morning', 'afternoon', 'evening', 'night']
+  if (!validTimes.includes(room.scene)) room.scene = room.scene === 'relax' ? 'evening' : 'night'
+  if (!validTimes.includes(room.preferredScene)) room.preferredScene = room.preferredScene === 'relax' ? 'evening' : 'night'
+  const firstFrame = Array.isArray(rawRoom.wallFrames) && rawRoom.wallFrames[0] && typeof rawRoom.wallFrames[0] === 'object' ? rawRoom.wallFrames[0] : null
+  delete room.wallFrames
+  room.framePhoto = safeFramePhoto(rawRoom.framePhoto !== undefined ? rawRoom.framePhoto : firstFrame?.photo)
+  const rawOrientation = rawRoom.frameOrientation !== undefined ? rawRoom.frameOrientation : firstFrame?.orientation
+  room.frameOrientation = rawOrientation === 'horizontal' ? 'horizontal' : 'vertical'
+  room.frameSize = normalizeFrameSize(rawRoom.frameSize !== undefined ? rawRoom.frameSize : firstFrame?.size)
+  settings.sleepRoom = room
   return {
     habits: Array.isArray(parsed.habits) ? parsed.habits : structuredClone(defaultHabits),
     records: parsed.records && typeof parsed.records === 'object' ? parsed.records : {},
@@ -82,7 +278,36 @@ export function normalizeData(parsed) {
     settings,
     visionBoard: Array.isArray(parsed.visionBoard) ? parsed.visionBoard : structuredClone(defaults.visionBoard),
     books: Array.isArray(parsed.books) ? parsed.books : structuredClone(defaultBooks),
+    sleepLogs: normalizeSleepLogs(parsed.sleepLogs),
+    money: normalizeMoney(parsed.money),
   }
+}
+
+export function calcSleepMinutes(bedtime, wakeTime) {
+  if (!bedtime || !wakeTime || !/^\d{2}:\d{2}$/.test(bedtime) || !/^\d{2}:\d{2}$/.test(wakeTime)) return 0
+  const [bh, bm] = bedtime.split(':').map(Number)
+  const [wh, wm] = wakeTime.split(':').map(Number)
+  const bedTotal = bh * 60 + bm
+  const wakeTotal = wh * 60 + wm
+  if (bedTotal === wakeTotal) return 0
+  return wakeTotal > bedTotal ? wakeTotal - bedTotal : (24 * 60 - bedTotal) + wakeTotal
+}
+
+export function formatDuration(totalMinutes) {
+  const mins = Math.max(0, Math.round(Number(totalMinutes) || 0))
+  const hours = Math.floor(mins / 60)
+  const rem = mins % 60
+  if (hours === 0) return `${rem}m`
+  if (rem === 0) return `${hours}h`
+  return `${hours}h ${rem}m`
+}
+
+export function formatTime12h(hhmm) {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return '—'
+  const [h, m] = hhmm.split(':').map(Number)
+  const suffix = h >= 12 ? 'PM' : 'AM'
+  const hour12 = h % 12 || 12
+  return `${hour12}:${String(m).padStart(2, '0')} ${suffix}`
 }
 
 export function loadData() {
@@ -98,8 +323,8 @@ export function loadData() {
 export function saveData(data) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DATA_SAVED_EVENT, { detail: data }))
-  } catch { /* storage can be disabled by the browser */ }
+  } catch { /* storage can be disabled or full; still notify cloud sync */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DATA_SAVED_EVENT, { detail: data }))
 }
 
 export function replaceLocalData(data) {

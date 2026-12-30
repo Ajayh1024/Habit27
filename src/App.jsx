@@ -2,14 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen,
   Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud,
-  Droplets, Flame, Grid2X2, Leaf, Moon, MoreHorizontal, Pencil, Plus, Settings2, Sparkles, Star, Sun, Target,
-  Trash2, TrendingUp, X, Zap,
+  Droplets, Flame, Grid2X2, GripVertical, Leaf, Moon, MoonStar, MoreHorizontal, Pencil, Plus, Settings2, Sparkles, Star, Sun, Target,
+  Trash2, TrendingUp, Wallet, X, Zap,
 } from 'lucide-react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, freshDemoData, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
+import SleepTrackerPage, { SleepModal } from './SleepTracker.jsx'
+import MoneyTrackerPage from './MoneyTracker.jsx'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -21,10 +23,12 @@ const BOOK_STATUSES = [
 ]
 const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: Grid2X2 },
+  { id: 'library', label: 'Library', icon: BookOpen },
+  { id: 'sleep', label: 'Sleep Tracker', icon: MoonStar },
+  { id: 'money', label: 'Money Tracker', icon: Wallet },
   { id: 'habits', label: 'My habits', icon: CheckCircle2 },
   { id: 'statistics', label: 'Statistics', icon: BarChart3 },
   { id: 'year', label: 'Year overview', icon: Activity },
-  { id: 'library', label: 'Library', icon: BookOpen },
 ]
 
 const monthCount = (year, month) => new Date(year, month + 1, 0).getDate()
@@ -36,6 +40,30 @@ const monthCoverage = (data, month) => {
   return month === 0 ? Math.max(21, recorded) : monthCount(2027, month)
 }
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+function reorderById(list, fromId, toId, insertAfter = false) {
+  if (!Array.isArray(list) || !fromId || !toId || fromId === toId) return list
+  const fromIdx = list.findIndex((item) => item.id === fromId)
+  const toIdx = list.findIndex((item) => item.id === toId)
+  if (fromIdx === -1 || toIdx === -1) return list
+  const next = [...list]
+  const [moved] = next.splice(fromIdx, 1)
+  let insertAt = next.findIndex((item) => item.id === toId)
+  if (insertAfter) insertAt += 1
+  if (insertAt < 0) insertAt = next.length
+  next.splice(insertAt, 0, moved)
+  return next
+}
+
+function moveItemByOffset(list, id, delta) {
+  const idx = list.findIndex((item) => item.id === id)
+  const nextIdx = idx + delta
+  if (idx === -1 || nextIdx < 0 || nextIdx >= list.length) return list
+  const next = [...list]
+  const [moved] = next.splice(idx, 1)
+  next.splice(nextIdx, 0, moved)
+  return next
+}
 
 function useToday() {
   const [today, setToday] = useState(() => new Date())
@@ -97,7 +125,7 @@ function Sidebar({ view, setView, onSettings, onProfileClick, habitCount, displa
 }
 
 function Topbar({ view, month, setMonth, onSettings, today }) {
-  const title = { dashboard: 'Dashboard', habits: 'My habits', statistics: 'Statistics', year: 'Year overview', library: 'Library' }[view]
+  const title = { dashboard: 'Dashboard', library: 'Library', sleep: 'Sleep Tracker', money: 'Money Tracker', habits: 'My habits', statistics: 'Statistics', year: 'Year overview' }[view]
   const currentYear = today.getFullYear()
   const currentMonth = today.getMonth()
   const currentDay = today.getDate()
@@ -120,17 +148,20 @@ function MobileNav({ view, setView }) {
   return <nav className="mobile-nav" aria-label="Main navigation">{navItems.map(({ id, label, icon: Icon }) => <button className={view === id ? 'active' : ''} key={id} onClick={() => setView(id)}><Icon size={14} />{label}</button>)}</nav>
 }
 
-function Intro({ view, month, stats, onAddHabit }) {
+function Intro({ view, month, stats, onAddHabit, onAddSleep }) {
   const copy = {
     dashboard: ['A little better, every day.', 'Your habits are the quiet architecture of your life.'],
     habits: ['Make room for what matters.', 'Choose the routines you want to make part of your year.'],
     statistics: ['Your consistency, in focus.', 'Every check-in tells a story of showing up.'],
     year: ['A year of small wins.', 'Look back at the patterns you’re building, one day at a time.'],
     library: ['Make room for good books.', 'Track the stories and ideas shaping your year, one page at a time.'],
+    sleep: ['Rest well, rise steady.', 'Track your nightly rhythm and give your mind room to recover.'],
+    money: ['Every rupee, accounted for.', 'A calm student money tracker for pocket money, UPI spends, and goals.'],
   }[view]
   return <div className="page-intro">
     <div><div className="eyebrow"><span className="eyebrow-line" /> {view === 'year' ? 'YOUR 2027 IN REVIEW' : `${MONTHS[month].toUpperCase()} · 2027`}</div><h1>{copy[0]}</h1><p>{copy[1]}</p></div>
     {view === 'habits' && <button className="button-primary" onClick={onAddHabit}><Plus size={16} /> New habit</button>}
+    {view === 'sleep' && <button className="button-primary" onClick={onAddSleep}><Plus size={16} /> Log sleep</button>}
   </div>
 }
 
@@ -152,8 +183,10 @@ function OverviewStrip({ data, month, stats }) {
   </section>
 }
 
-function TrackingGrid({ data, month, todayDay, toggleCell, onEditHabit }) {
+function TrackingGrid({ data, month, todayDay, toggleCell, onEditHabit, onReorderHabits }) {
   const habits = data.habits.filter((habit) => habit.active)
+  const [dragState, setDragState] = useState({ fromId: null, overId: null, after: false })
+  const clearDrag = () => setDragState({ fromId: null, overId: null, after: false })
   const days = monthCount(2027, month)
   const dayTotals = Array.from({ length: days }, (_, index) => {
     const key = dateKey(2027, month, index + 1)
@@ -172,7 +205,24 @@ function TrackingGrid({ data, month, todayDay, toggleCell, onEditHabit }) {
         {Array.from({ length: days }, (_, index) => <div className={`day-head ${index + 1 === todayDay ? 'today' : ''}`} key={index}>
           <span>{weekday(2027, month, index + 1)}</span><b>{index + 1}</b>
         </div>)}
-        {habits.map((habit) => <HabitGridRow key={habit.id} habit={habit} month={month} days={days} todayDay={todayDay} data={data} toggleCell={toggleCell} onEditHabit={onEditHabit} />)}
+        {habits.map((habit) => <HabitGridRow
+          key={habit.id}
+          habit={habit}
+          month={month}
+          days={days}
+          todayDay={todayDay}
+          data={data}
+          toggleCell={toggleCell}
+          onEditHabit={onEditHabit}
+          dragState={dragState}
+          onDragStartHabit={(id) => setDragState({ fromId: id, overId: null, after: false })}
+          onDragOverHabit={(id, after) => setDragState((cur) => (cur.fromId && (cur.overId !== id || cur.after !== after) ? { ...cur, overId: id, after } : cur))}
+          onDropHabit={(targetId, after) => {
+            if (dragState.fromId && targetId && dragState.fromId !== targetId) onReorderHabits?.(dragState.fromId, targetId, after)
+            clearDrag()
+          }}
+          onDragEndHabit={clearDrag}
+        />)}
         <div className="total-label"><span>TOTAL DONE</span><b>of {habits.length}</b></div>
         {dayTotals.map((total, index) => <div className={`day-total ${total === habits.length && total > 0 ? 'all-done' : ''}`} key={index}>{total}</div>)}
       </div>
@@ -188,9 +238,35 @@ function TrackingGrid({ data, month, todayDay, toggleCell, onEditHabit }) {
   </section>
 }
 
-function HabitGridRow({ habit, month, days, todayDay, data, toggleCell, onEditHabit }) {
+function HabitGridRow({ habit, month, days, todayDay, data, toggleCell, onEditHabit, dragState, onDragStartHabit, onDragOverHabit, onDropHabit, onDragEndHabit }) {
+  const isDragging = dragState?.fromId === habit.id
+  const isOver = dragState?.overId === habit.id && dragState?.fromId && dragState.fromId !== habit.id
+  const dropClass = isOver ? (dragState.after ? 'habit-grid-drop-after' : 'habit-grid-drop-before') : ''
   return <>
-    <button className="habit-grid-name" onClick={() => onEditHabit(habit)} title="Edit habit">
+    <button
+      className={`habit-grid-name ${isDragging ? 'is-dragging' : ''} ${dropClass}`}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('text/plain', habit.id)
+        onDragStartHabit?.(habit.id)
+      }}
+      onDragOver={(event) => {
+        if (!dragState?.fromId || dragState.fromId === habit.id) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+        const rect = event.currentTarget.getBoundingClientRect()
+        onDragOverHabit?.(habit.id, event.clientY > rect.top + rect.height / 2)
+      }}
+      onDrop={(event) => {
+        event.preventDefault()
+        const rect = event.currentTarget.getBoundingClientRect()
+        onDropHabit?.(habit.id, event.clientY > rect.top + rect.height / 2)
+      }}
+      onDragEnd={onDragEndHabit}
+      onClick={() => onEditHabit(habit)}
+      title="Click to edit or drag to reorder"
+    >
       <span className="habit-dot" style={{ background: habit.color }} /><span className="habit-name-text"><b>{habit.name}</b><small>{habit.category}</small></span><ChevronDown size={12} className="habit-chevron" />
     </button>
     {Array.from({ length: days }, (_, index) => {
@@ -244,7 +320,7 @@ function WeekChart({ data, month }) {
       <CartesianGrid vertical={false} stroke="#edf0eb" strokeDasharray="3 5" />
       <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#99a097', fontSize: 10, fontFamily: 'DM Sans' }} dy={8} />
       <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickLine={false} axisLine={false} tick={{ fill: '#a5aaa2', fontSize: 9 }} tickFormatter={(v) => `${v}%`} />
-      <Tooltip cursor={{ fill: '#f2f4ee' }} content={<ChartTip suffix="% complete" />} />
+      <Tooltip cursor={{ fill: 'rgba(116, 150, 120, 0.12)' }} content={<ChartTip suffix="% complete" />} />
       <Bar dataKey="value" radius={[5, 5, 2, 2]}>{chart.map((entry, index) => <Cell key={index} fill={index === chart.length - 1 ? '#347858' : '#b5c9ae'} />)}</Bar>
     </BarChart></ResponsiveContainer></div>
     <div className="chart-caption"><span className="caption-dot" /> Average completion per {range === 'This month' ? 'week' : 'month'} <b>{average}%</b></div>
@@ -256,14 +332,14 @@ function ChartTip({ active, payload, label, suffix = '' }) {
   return <div className="chart-tooltip"><span>{label}</span><b>{payload[0].value}{suffix.includes('%') ? '%' : ''}</b>{suffix && <small>{suffix.replace('%', '').trim()}</small>}</div>
 }
 
-function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, goals, goalHandlers, onAddHabit, setView }) {
+function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReorderHabits, goals, goalHandlers, onAddHabit, setView }) {
   const todayDay = today.getFullYear() === 2027 && today.getMonth() === month ? today.getDate() : null
   const todayDone = (data.records[dateKey(today.getFullYear(), today.getMonth(), today.getDate())] || []).filter((id) => data.habits.some((h) => h.id === id && h.active)).length
   const todayTarget = data.habits.filter((h) => h.active).length
   return <>
     <OverviewStrip data={data} month={month} stats={stats} />
     <div className="dashboard-columns">
-      <div className="dashboard-main-column"><TrackingGrid data={data} month={month} todayDay={todayDay} toggleCell={toggleCell} onEditHabit={onEditHabit} />
+      <div className="dashboard-main-column"><TrackingGrid data={data} month={month} todayDay={todayDay} toggleCell={toggleCell} onEditHabit={onEditHabit} onReorderHabits={onReorderHabits} />
         <section className="today-note"><div className="today-note-icon"><Sparkles size={17} /></div><div><b>Today is yours to shape.</b><span>You’ve checked in on {todayDone} of {todayTarget} habits so far. Keep your rhythm going.</span></div><button onClick={() => setView('habits')}>See your habits <ArrowRight size={14} /></button></section>
       </div>
       <div className="dashboard-side-column"><GoalsCard goals={goals} month={month} {...goalHandlers} /><WeekChart data={data} month={month} />
@@ -273,19 +349,103 @@ function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, goals, 
   </>
 }
 
-function HabitsPage({ habits, onAdd, onEdit, onDelete, data, month }) {
+function HabitsPage({ habits, onAdd, onEdit, onDelete, onReorder, onMove, data, month }) {
   const [filter, setFilter] = useState('All habits')
   const [query, setQuery] = useState('')
+  const [dragState, setDragState] = useState({ fromId: null, overId: null, after: false })
+  const dragRef = useRef({ fromId: null, overId: null, after: false })
+  const setDrag = (next) => {
+    dragRef.current = next
+    setDragState(next)
+  }
+  const clearDrag = () => setDrag({ fromId: null, overId: null, after: false })
+
+  const startHandlePointerDrag = (event, habitId) => {
+    if (event.pointerType === 'mouse') return
+    event.preventDefault()
+    event.stopPropagation()
+    setDrag({ fromId: habitId, overId: null, after: false })
+    const onMovePtr = (moveEv) => {
+      const el = document.elementFromPoint(moveEv.clientX, moveEv.clientY)?.closest?.('[data-habit-id]')
+      const targetId = el?.getAttribute('data-habit-id') || null
+      if (!targetId || targetId === habitId) {
+        setDrag({ fromId: habitId, overId: null, after: false })
+        return
+      }
+      const rect = el.getBoundingClientRect()
+      const after = moveEv.clientY > rect.top + rect.height / 2
+      if (dragRef.current.overId !== targetId || dragRef.current.after !== after) {
+        setDrag({ fromId: habitId, overId: targetId, after })
+      }
+    }
+    const finishPtr = () => {
+      window.removeEventListener('pointermove', onMovePtr)
+      window.removeEventListener('pointerup', finishPtr)
+      window.removeEventListener('pointercancel', finishPtr)
+      const { fromId, overId, after } = dragRef.current
+      if (fromId && overId && fromId !== overId) onReorder?.(fromId, overId, after)
+      clearDrag()
+    }
+    window.addEventListener('pointermove', onMovePtr)
+    window.addEventListener('pointerup', finishPtr)
+    window.addEventListener('pointercancel', finishPtr)
+  }
+
   const categories = ['All habits', 'Active', 'Paused']
   const shown = habits.filter((habit) => (filter === 'Active' ? habit.active : filter === 'Paused' ? !habit.active : true) && `${habit.name} ${habit.category}`.toLowerCase().includes(query.toLowerCase()))
   return <section className="card habits-page-card">
     <div className="habit-controls"><div className="filter-tabs">{categories.map((item) => <button key={item} className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)}>{item}<span>{item === 'All habits' ? habits.length : item === 'Active' ? habits.filter((h) => h.active).length : habits.filter((h) => !h.active).length}</span></button>)}</div>
       <label className="search-box"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a habit..." /></label></div>
     <div className="habits-list">
-      {shown.map((habit, index) => {
+      {shown.map((habit) => {
         const doneCount = Object.entries(data.records).filter(([key, ids]) => key.startsWith(`2027-${String(month + 1).padStart(2, '0')}`) && key >= (habit.startDate || '0000-00-00') && ids.includes(habit.id)).length
         const streak = getStreak(data, habit.id, 2027, month, month === 0 ? 21 : 1).current
-        return <article className={`habit-card-row ${!habit.active ? 'paused' : ''}`} key={habit.id}>
+        const isDragging = dragState.fromId === habit.id
+        const isOver = dragState.overId === habit.id && dragState.fromId && dragState.fromId !== habit.id
+        const dropClass = isOver ? (dragState.after ? 'drop-after' : 'drop-before') : ''
+        return <article
+          data-habit-id={habit.id}
+          draggable
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', habit.id)
+            setDrag({ fromId: habit.id, overId: null, after: false })
+          }}
+          onDragOver={(event) => {
+            if (!dragRef.current.fromId || dragRef.current.fromId === habit.id) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+            const rect = event.currentTarget.getBoundingClientRect()
+            const after = event.clientY > rect.top + rect.height / 2
+            if (dragRef.current.overId !== habit.id || dragRef.current.after !== after) {
+              setDrag({ fromId: dragRef.current.fromId, overId: habit.id, after })
+            }
+          }}
+          onDrop={(event) => {
+            event.preventDefault()
+            const fromId = dragRef.current.fromId || event.dataTransfer.getData('text/plain')
+            const rect = event.currentTarget.getBoundingClientRect()
+            const after = event.clientY > rect.top + rect.height / 2
+            if (fromId && fromId !== habit.id) onReorder?.(fromId, habit.id, after)
+            clearDrag()
+          }}
+          onDragEnd={clearDrag}
+          className={`habit-card-row ${!habit.active ? 'paused' : ''} ${isDragging ? 'is-dragging' : ''} ${dropClass}`}
+          key={habit.id}
+        >
+          <button
+            type="button"
+            className="drag-handle habit-drag-handle"
+            aria-label={`Reorder ${habit.name}. Drag or press Alt + Up/Down arrow`}
+            title="Drag to reorder (or Alt + ↑ / ↓)"
+            onPointerDown={(event) => startHandlePointerDrag(event, habit.id)}
+            onKeyDown={(event) => {
+              if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); onMove?.(habit.id, -1) }
+              if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); onMove?.(habit.id, 1) }
+            }}
+          >
+            <GripVertical size={15} />
+          </button>
           <div className="habit-card-mark" style={{ background: `${habit.color}19`, color: habit.color }}><HabitIcon category={habit.category} /></div>
           <div className="habit-details"><div className="habit-title-line"><h3>{habit.name}</h3><span className={`status-tag ${habit.active ? 'active' : 'paused-tag'}`}>{habit.active ? 'Active' : 'Paused'}</span></div><p>{habit.description || 'A small commitment to your future self.'}</p><div className="habit-metadata"><span><i style={{ background: habit.color }} />{habit.category}</span><span><Clock3 size={13} />{habit.frequency === 'daily' ? 'Every day' : `${habit.targetPerWeek} days / week`}</span><span><Flame size={13} />{streak} day streak</span></div></div>
           <div className="habit-month-count"><b>{doneCount}</b><span>this month</span></div><div className="habit-actions"><button onClick={() => onEdit(habit)} aria-label="Edit habit"><Settings2 size={16} /></button><button onClick={() => onDelete(habit)} aria-label="Delete habit"><Trash2 size={15} /></button></div>
@@ -294,7 +454,7 @@ function HabitsPage({ habits, onAdd, onEdit, onDelete, data, month }) {
       {!shown.length && <div className="empty-state"><CircleHelp size={22} /><b>No habits found</b><span>Try a different search or add a new habit.</span></div>}
     </div>
     <button className="add-habit-row" onClick={onAdd}><span><Plus size={16} /></span> Add another habit</button>
-    <div className="habit-list-footnote"><span className="soft-lock">✦</span> A habit is a vote for the person you want to become.</div>
+    <div className="habit-list-footnote"><span className="soft-lock">✦</span> Drag the grip handle to reorder habits — updates your Dashboard too.</div>
   </section>
 }
 
@@ -535,18 +695,45 @@ function ShelfCat() {
   </div>
 }
 
-function RealisticSpine({ book, index, pulled, onSelect }) {
+function RealisticSpine({ book, index, pulled, onSelect, isDragging, dropSide, onDragStartSpine, onDragOverSpine, onDropSpine, onDragEndSpine, onTouchHoldStart, onMoveBook }) {
   const pages = Math.max(120, Number(book.totalPages) || 240)
   const height = 114 + ((pages * 13 + index * 29) % 34)
   const width = 28 + ((pages + index * 11) % 12)
   const progress = bookProgress(book)
+  const dropClass = dropSide ? `spine-drop-${dropSide}` : ''
   return <button
     type="button"
     role="listitem"
-    className={`shelf-spine ${pulled ? 'is-pulled' : ''} spine-${book.status}`}
+    data-book-id={book.id}
+    draggable
+    className={`shelf-spine ${pulled ? 'is-pulled' : ''} spine-${book.status} ${isDragging ? 'is-dragging' : ''} ${dropClass}`}
     style={{ '--spine-color': book.color || palette[index % palette.length], '--spine-h': `${height}px`, '--spine-w': `${width}px`, '--i': index }}
-    aria-label={`${book.title}${book.author ? ` by ${book.author}` : ''}, ${bookStatusLabel(book.status)}, ${progress}% read`}
+    aria-label={`${book.title}${book.author ? ` by ${book.author}` : ''}, ${bookStatusLabel(book.status)}, ${progress}% read. Drag to reorder or press Alt + Left/Right arrow`}
     aria-pressed={pulled}
+    onDragStart={(event) => {
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('text/plain', book.id)
+      onDragStartSpine?.(book.id)
+    }}
+    onDragOver={(event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      event.dataTransfer.dropEffect = 'move'
+      const rect = event.currentTarget.getBoundingClientRect()
+      onDragOverSpine?.(book.id, event.clientX > rect.left + rect.width / 2)
+    }}
+    onDrop={(event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const rect = event.currentTarget.getBoundingClientRect()
+      onDropSpine?.(book.id, event.clientX > rect.left + rect.width / 2, event.dataTransfer.getData('text/plain'))
+    }}
+    onDragEnd={onDragEndSpine}
+    onTouchStart={(event) => onTouchHoldStart?.(event, book.id)}
+    onKeyDown={(event) => {
+      if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); onMoveBook?.(book.id, -1) }
+      if (event.altKey && event.key === 'ArrowRight') { event.preventDefault(); onMoveBook?.(book.id, 1) }
+    }}
     onClick={() => onSelect(book)}
   >
     <span className="spine-tip" aria-hidden="true">{book.title}</span>
@@ -560,10 +747,93 @@ function RealisticSpine({ book, index, pulled, onSelect }) {
 
 const BOOKS_PER_SHELF = 14
 
-function LibraryPage({ books, theme, selectedBookId, onSelectBook, onAdd, onEdit, onDelete, onPatch }) {
+function LibraryPage({ books, theme, selectedBookId, onSelectBook, onAdd, onEdit, onDelete, onPatch, onReorderBooks, onMoveBook }) {
   const [filter, setFilter] = useState('all')
   const [pulseBookId, setPulseBookId] = useState(null)
+  const [dragState, setDragState] = useState({ fromId: null, overId: null, after: false })
+  const dragRef = useRef({ fromId: null, overId: null, after: false })
+  const didDragRef = useRef(false)
+  const touchTimerRef = useRef(null)
   const listSectionRef = useRef(null)
+
+  const setDrag = (next) => {
+    dragRef.current = next
+    setDragState(next)
+  }
+  const clearDrag = () => {
+    setDrag({ fromId: null, overId: null, after: false })
+    window.setTimeout(() => { didDragRef.current = false }, 80)
+  }
+  useEffect(() => () => window.clearTimeout(touchTimerRef.current), [])
+
+  const startTouchBookDrag = (event, bookId) => {
+    const touch = event.touches?.[0]
+    if (!touch) return
+    const startX = touch.clientX
+    const startY = touch.clientY
+    let active = false
+    window.clearTimeout(touchTimerRef.current)
+    touchTimerRef.current = window.setTimeout(() => {
+      active = true
+      didDragRef.current = true
+      if (navigator.vibrate) navigator.vibrate(12)
+      setDrag({ fromId: bookId, overId: null, after: false })
+    }, 180)
+    const onMove = (moveEv) => {
+      const pt = moveEv.touches?.[0]
+      if (!pt) return
+      if (!active) {
+        if (Math.hypot(pt.clientX - startX, pt.clientY - startY) > 10) {
+          window.clearTimeout(touchTimerRef.current)
+          cleanup()
+        }
+        return
+      }
+      moveEv.preventDefault()
+      const hit = document.elementFromPoint(pt.clientX, pt.clientY)?.closest?.('[data-book-id]')
+      const targetId = hit?.getAttribute('data-book-id') || null
+      if (!targetId || targetId === bookId) {
+        setDrag({ fromId: bookId, overId: null, after: false })
+        return
+      }
+      const rect = hit.getBoundingClientRect()
+      const after = pt.clientX > rect.left + rect.width / 2
+      if (dragRef.current.overId !== targetId || dragRef.current.after !== after) {
+        setDrag({ fromId: bookId, overId: targetId, after })
+      }
+    }
+    const cleanup = () => {
+      window.clearTimeout(touchTimerRef.current)
+      window.removeEventListener('touchmove', onMove)
+      window.removeEventListener('touchend', onEnd)
+      window.removeEventListener('touchcancel', onEnd)
+    }
+    const onEnd = () => {
+      cleanup()
+      if (!active) return
+      const { fromId, overId, after } = dragRef.current
+      if (fromId && overId && fromId !== overId) onReorderBooks?.(fromId, overId, after)
+      clearDrag()
+    }
+    window.addEventListener('touchmove', onMove, { passive: false })
+    window.addEventListener('touchend', onEnd)
+    window.addEventListener('touchcancel', onEnd)
+  }
+
+  const handleSpineSelect = (book) => {
+    if (didDragRef.current) return
+    onSelectBook(book)
+  }
+
+  const handleDropAtShelfEnd = (event, shelfBooks) => {
+    event.preventDefault()
+    const fromId = dragRef.current.fromId || event.dataTransfer.getData('text/plain')
+    const anchor = shelfBooks[shelfBooks.length - 1]
+    if (fromId && anchor && fromId !== anchor.id) {
+      onReorderBooks?.(fromId, anchor.id, true)
+    }
+    clearDrag()
+  }
 
   const finishedBooks = books.filter((book) => book.status === 'finished')
   const finished2027 = finishedBooks.filter((book) => !book.finishedDate || book.finishedDate.startsWith('2027-')).length
@@ -608,7 +878,7 @@ function LibraryPage({ books, theme, selectedBookId, onSelectBook, onAdd, onEdit
       <header className="bookcase-header">
         <div className="bookcase-title">
           <h2>Library</h2>
-          <span>{finished2027} finished in 2027 · {totalPagesRead.toLocaleString()} pages read</span>
+          <span>{finished2027} finished in 2027 · {totalPagesRead.toLocaleString()} pages read{books.length > 1 ? ' · Drag books to reorder' : ''}</span>
         </div>
         <div className="bookcase-actions">
           <button type="button" className="bookcase-circle-btn" aria-label="Add a book" title="Add a book" onClick={onAdd}><Plus size={15} /></button>
@@ -618,9 +888,33 @@ function LibraryPage({ books, theme, selectedBookId, onSelectBook, onAdd, onEdit
 
       <div className="bookcase-tier bookcase-tier-top">
         <div className="bookcase-row bookcase-row-top">
-          <div className="spine-cluster" role="list" aria-label="Bookshelf row 1">
+          <div
+            className={`spine-cluster ${dragState.fromId ? 'drag-active' : ''}`}
+            role="list"
+            aria-label="Bookshelf row 1"
+            onDragOver={(event) => { if (dragRef.current.fromId) event.preventDefault() }}
+            onDrop={(event) => handleDropAtShelfEnd(event, topShelfBooks)}
+          >
             {topShelfBooks.length > 0
-              ? topShelfBooks.map((book, index) => <RealisticSpine key={book.id} book={book} index={index} pulled={selectedBookId === book.id} onSelect={onSelectBook} />)
+              ? topShelfBooks.map((book, index) => <RealisticSpine
+                key={book.id}
+                book={book}
+                index={index}
+                pulled={selectedBookId === book.id}
+                isDragging={dragState.fromId === book.id}
+                dropSide={dragState.overId === book.id && dragState.fromId !== book.id ? (dragState.after ? 'after' : 'before') : null}
+                onSelect={handleSpineSelect}
+                onDragStartSpine={(id) => { didDragRef.current = true; setDrag({ fromId: id, overId: null, after: false }) }}
+                onDragOverSpine={(id, after) => { if (dragRef.current.fromId && dragRef.current.fromId !== id && (dragRef.current.overId !== id || dragRef.current.after !== after)) setDrag({ fromId: dragRef.current.fromId, overId: id, after }) }}
+                onDropSpine={(targetId, after, rawId) => {
+                  const fromId = dragRef.current.fromId || rawId
+                  if (fromId && targetId && fromId !== targetId) onReorderBooks?.(fromId, targetId, after)
+                  clearDrag()
+                }}
+                onDragEndSpine={clearDrag}
+                onTouchHoldStart={startTouchBookDrag}
+                onMoveBook={onMoveBook}
+              />)
               : <span className="shelf-empty-hint">Add your first book to place it here</span>}
           </div>
           <ShelfPlant />
@@ -630,8 +924,32 @@ function LibraryPage({ books, theme, selectedBookId, onSelectBook, onAdd, onEdit
 
       <div className="bookcase-tier bookcase-tier-bottom">
         <div className="bookcase-row bookcase-row-bottom">
-          <div className="spine-cluster" role="list" aria-label="Bookshelf row 2">
-            {bottomShelfBooks.map((book, index) => <RealisticSpine key={book.id} book={book} index={index + BOOKS_PER_SHELF} pulled={selectedBookId === book.id} onSelect={onSelectBook} />)}
+          <div
+            className={`spine-cluster ${dragState.fromId ? 'drag-active' : ''}`}
+            role="list"
+            aria-label="Bookshelf row 2"
+            onDragOver={(event) => { if (dragRef.current.fromId) event.preventDefault() }}
+            onDrop={(event) => handleDropAtShelfEnd(event, bottomShelfBooks.length ? bottomShelfBooks : topShelfBooks)}
+          >
+            {bottomShelfBooks.map((book, index) => <RealisticSpine
+              key={book.id}
+              book={book}
+              index={index + BOOKS_PER_SHELF}
+              pulled={selectedBookId === book.id}
+              isDragging={dragState.fromId === book.id}
+              dropSide={dragState.overId === book.id && dragState.fromId !== book.id ? (dragState.after ? 'after' : 'before') : null}
+              onSelect={handleSpineSelect}
+              onDragStartSpine={(id) => { didDragRef.current = true; setDrag({ fromId: id, overId: null, after: false }) }}
+              onDragOverSpine={(id, after) => { if (dragRef.current.fromId && dragRef.current.fromId !== id && (dragRef.current.overId !== id || dragRef.current.after !== after)) setDrag({ fromId: dragRef.current.fromId, overId: id, after }) }}
+              onDropSpine={(targetId, after, rawId) => {
+                const fromId = dragRef.current.fromId || rawId
+                if (fromId && targetId && fromId !== targetId) onReorderBooks?.(fromId, targetId, after)
+                clearDrag()
+              }}
+              onDragEndSpine={clearDrag}
+              onTouchHoldStart={startTouchBookDrag}
+              onMoveBook={onMoveBook}
+            />)}
           </div>
           <div className="bookcase-decor">
             <ShelfCandle />
@@ -1256,7 +1574,15 @@ export default function App() {
   const [view, setView] = useState('dashboard')
   const [month, setMonth] = useState(0)
   const [modal, setModal] = useState(null)
+  const [sleepNotice, setSleepNotice] = useState('')
+  const sleepNoticeTimerRef = useRef(null)
   const today = useToday()
+  const showSleepNotice = (message) => {
+    setSleepNotice(message)
+    window.clearTimeout(sleepNoticeTimerRef.current)
+    sleepNoticeTimerRef.current = window.setTimeout(() => setSleepNotice(''), 3200)
+  }
+  useEffect(() => () => window.clearTimeout(sleepNoticeTimerRef.current), [])
   const lastDataRef = useRef(data)
   useEffect(() => {
     if (lastDataRef.current === data) return
@@ -1284,6 +1610,26 @@ export default function App() {
   const monthKey = `2027-${String(month + 1).padStart(2, '0')}`
   const goals = data.goals[monthKey] || []
   const saveProfile = (profile) => setData((current) => ({ ...current, settings: { ...current.settings, ...profile } }))
+  const saveSleepLog = (record) => {
+    let isEdit = false
+    setData((current) => {
+      const existing = current.sleepLogs || []
+      isEdit = existing.some((item) => item.id === record.id)
+      return { ...current, sleepLogs: isEdit ? existing.map((item) => item.id === record.id ? record : item) : [...existing, record] }
+    })
+    setModal(null)
+    showSleepNotice(isEdit ? 'Sleep record updated.' : 'Sleep record saved to your tracker.')
+  }
+  const deleteSleepLog = (record) => {
+    if (window.confirm(`Delete your sleep record for ${record.date}?`)) {
+      setData((current) => ({ ...current, sleepLogs: (current.sleepLogs || []).filter((item) => item.id !== record.id) }))
+      showSleepNotice('Sleep record deleted.')
+    }
+  }
+  const saveSleepGoal = (sleepGoalHours) => {
+    setData((current) => ({ ...current, settings: { ...current.settings, sleepGoalHours } }))
+    showSleepNotice(`Daily sleep goal updated to ${sleepGoalHours}h.`)
+  }
   const saveBook = (book) => setData((current) => {
     const books = current.books || []
     return { ...current, books: books.some((item) => item.id === book.id) ? books.map((item) => item.id === book.id ? book : item) : [...books, book] }
@@ -1298,8 +1644,24 @@ export default function App() {
       setModal((current) => (current?.bookId === book.id || current?.book?.id === book.id) ? null : current)
     }
   }
+  const reorderBooks = (fromId, toId, insertAfter = false) => setData((current) => ({
+    ...current,
+    books: reorderById(current.books || [], fromId, toId, insertAfter),
+  }))
+  const moveBook = (bookId, delta) => setData((current) => ({
+    ...current,
+    books: moveItemByOffset(current.books || [], bookId, delta),
+  }))
   const activeBook = modal?.type === 'bookDetail' ? (data.books || []).find((item) => item.id === modal.bookId) : null
   const changeHabit = (habit) => setData((current) => ({ ...current, habits: current.habits.some((item) => item.id === habit.id) ? current.habits.map((item) => item.id === habit.id ? habit : item) : [...current.habits, habit] }))
+  const reorderHabits = (fromId, toId, insertAfter = false) => setData((current) => ({
+    ...current,
+    habits: reorderById(current.habits || [], fromId, toId, insertAfter),
+  }))
+  const moveHabit = (habitId, delta) => setData((current) => ({
+    ...current,
+    habits: moveItemByOffset(current.habits || [], habitId, delta),
+  }))
   const deleteHabit = (habit) => { if (window.confirm(`Delete “${habit.name}”? Its check-in history will also be removed.`)) setData((current) => ({ ...current, habits: current.habits.filter((item) => item.id !== habit.id), records: Object.fromEntries(Object.entries(current.records).map(([key, ids]) => [key, ids.filter((id) => id !== habit.id)])) })) }
   const toggleCell = (key, id) => setData((current) => ({ ...current, records: { ...current.records, [key]: (current.records[key] || []).includes(id) ? current.records[key].filter((item) => item !== id) : [...(current.records[key] || []), id] } }))
   const updateGoals = (next) => setData((current) => ({ ...current, goals: { ...current.goals, [monthKey]: next } }))
@@ -1316,12 +1678,14 @@ export default function App() {
     {theme === 'spiderman' && <SpidermanFx burstKey={spideyBurst} />}
     <Sidebar view={view} setView={setView} habitCount={data.habits.filter((habit) => habit.active).length} displayName={data.settings.displayName} workspaceName={data.settings.workspaceName} onProfileClick={() => setModal({ type: 'settings' })} onSettings={() => setModal({ type: 'settings' })} />
     <main className="main-shell"><Topbar view={view} month={month} setMonth={setMonth} onSettings={() => setModal({ type: 'settings' })} today={today} /><MobileNav view={view} setView={setView} />
-      <div className="page-content"><Intro view={view} month={month} stats={stats} onAddHabit={() => setModal({ type: 'habit' })} />
-        {view === 'dashboard' && <Dashboard data={data} month={month} today={today} stats={stats} toggleCell={toggleCell} onEditHabit={(habit) => setModal({ type: 'habit', habit })} goals={goals} goalHandlers={goalHandlers} onAddHabit={() => setModal({ type: 'habit' })} setView={setView} />}
-        {view === 'habits' && <HabitsPage habits={data.habits} data={data} month={month} onAdd={() => setModal({ type: 'habit' })} onEdit={(habit) => setModal({ type: 'habit', habit })} onDelete={deleteHabit} />}
+      <div className="page-content"><Intro view={view} month={month} stats={stats} onAddHabit={() => setModal({ type: 'habit' })} onAddSleep={() => setModal({ type: 'sleep' })} />
+        {view === 'dashboard' && <Dashboard data={data} month={month} today={today} stats={stats} toggleCell={toggleCell} onEditHabit={(habit) => setModal({ type: 'habit', habit })} onReorderHabits={reorderHabits} goals={goals} goalHandlers={goalHandlers} onAddHabit={() => setModal({ type: 'habit' })} setView={setView} />}
+        {view === 'habits' && <HabitsPage habits={data.habits} data={data} month={month} onAdd={() => setModal({ type: 'habit' })} onEdit={(habit) => setModal({ type: 'habit', habit })} onDelete={deleteHabit} onReorder={reorderHabits} onMove={moveHabit} />}
         {view === 'statistics' && <StatisticsPage data={data} stats={stats} month={month} />}
         {view === 'year' && <YearOverview data={data} />}
-        {view === 'library' && <LibraryPage books={data.books || []} theme={theme} selectedBookId={modal?.type === 'bookDetail' ? modal.bookId : null} onSelectBook={(book) => setModal({ type: 'bookDetail', bookId: book.id })} onAdd={() => setModal({ type: 'book' })} onEdit={(book) => setModal({ type: 'book', book })} onDelete={deleteBook} onPatch={patchBook} />}
+        {view === 'library' && <LibraryPage books={data.books || []} theme={theme} selectedBookId={modal?.type === 'bookDetail' ? modal.bookId : null} onSelectBook={(book) => setModal({ type: 'bookDetail', bookId: book.id })} onAdd={() => setModal({ type: 'book' })} onEdit={(book) => setModal({ type: 'book', book })} onDelete={deleteBook} onPatch={patchBook} onReorderBooks={reorderBooks} onMoveBook={moveBook} />}
+        {view === 'sleep' && <SleepTrackerPage logs={data.sleepLogs || []} sleepGoalHours={Number(data.settings.sleepGoalHours) || 8} onSaveGoal={saveSleepGoal} sleepRoom={data.settings.sleepRoom} onSaveSleepRoom={(sleepRoom) => setData((current) => ({ ...current, settings: { ...current.settings, sleepRoom } }))} onAdd={() => setModal({ type: 'sleep' })} onEdit={(record) => setModal({ type: 'sleep', record })} onDelete={deleteSleepLog} notice={sleepNotice} onDismissNotice={() => setSleepNotice('')} Ring={Ring} today={today} month={month} />}
+        {view === 'money' && <MoneyTrackerPage money={data.money} onChangeMoney={(updater) => setData((current) => ({ ...current, money: typeof updater === 'function' ? updater(current.money) : updater }))} Ring={Ring} ModalShell={ModalShell} uid={uid} today={today} theme={theme} />}
         <footer className="page-footer"><span>© 2027 HABIT27</span><span className="footer-mark">BUILT FOR YOUR BECOMING <BrandMark className="footer-brand-mark" /></span></footer>
       </div>
     </main>
@@ -1330,5 +1694,6 @@ export default function App() {
     {modal?.type === 'book' && <BookModal book={modal.book} today={today} onClose={() => setModal(null)} onSave={(book) => { saveBook(book); setModal(null) }} onDelete={deleteBook} />}
     {activeBook && <BookDetailModal book={activeBook} today={today} onClose={() => setModal(null)} onPatch={patchBook} onSaveBook={saveBook} onDelete={deleteBook} />}
     {modal?.type === 'settings' && <SettingsModal settings={data.settings} onClose={() => setModal(null)} onReset={resetTracking} onDemo={restoreDemo} onSaveProfile={saveProfile} onThemeChange={(nextTheme) => { if (nextTheme === 'spiderman') setSpideyBurst((n) => n + 1); setData((current) => ({ ...current, settings: { ...current.settings, theme: nextTheme } })) }} />}
+    {modal?.type === 'sleep' && <SleepModal record={modal.record} today={today} onClose={() => setModal(null)} onSave={saveSleepLog} ModalShell={ModalShell} uid={uid} />}
   </div>
 }
