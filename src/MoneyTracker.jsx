@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpDown, ArrowUpRight,
-  Banknote, Calendar, Check, CheckCircle2, Cloud, CloudOff, CreditCard,
-  IndianRupee, Pencil, PiggyBank, Plus, RefreshCw, Search, ShieldAlert,
+  Banknote, Calendar, Check, CheckCircle2, CreditCard,
+  IndianRupee, Pencil, PiggyBank, Plus, Search, ShieldAlert,
   Smartphone, Sparkles, Target, Trash2, TrendingUp, Wallet, X,
 } from 'lucide-react'
 import {
@@ -12,7 +12,6 @@ import {
 import {
   dateKey, defaultMoney, formatINR, MONEY_EXPENSE_CATEGORIES,
   MONEY_INCOME_SOURCES, MONEY_PAYMENT_METHODS, percent,
-  SYNC_NOW_EVENT, SYNC_STATUS_EVENT,
 } from './data.js'
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -231,46 +230,6 @@ function weekRangeKeys(today) {
 function categoryColor(name) {
   const idx = MONEY_EXPENSE_CATEGORIES.indexOf(name)
   return CATEGORY_COLORS[idx >= 0 ? idx % CATEGORY_COLORS.length : 0]
-}
-
-function formatSyncClock(iso) {
-  if (!iso) return ''
-  const dt = new Date(iso)
-  if (Number.isNaN(dt.getTime())) return ''
-  return dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-}
-
-function MoneySyncBar() {
-  const [syncStatus, setSyncStatus] = useState(() => (typeof window !== 'undefined' && window.__habit27SyncStatus) || { state: 'local', email: '', lastSyncedAt: null, error: '' })
-  useEffect(() => {
-    const onStatus = (event) => { if (event.detail) setSyncStatus(event.detail) }
-    window.addEventListener(SYNC_STATUS_EVENT, onStatus)
-    return () => window.removeEventListener(SYNC_STATUS_EVENT, onStatus)
-  }, [])
-  const state = syncStatus.state || 'local'
-  const isLocal = state === 'local'
-  const isOfflineOrErr = state === 'offline' || state === 'error'
-  const label = state === 'synced'
-    ? `Private & synced to ${syncStatus.email || 'your email'}${syncStatus.lastSyncedAt ? ` · ${formatSyncClock(syncStatus.lastSyncedAt)}` : ''}`
-    : state === 'syncing'
-      ? `Syncing your money records to ${syncStatus.email || 'your email'}…`
-      : state === 'offline'
-        ? `Offline — saved here, will sync to ${syncStatus.email || 'your email'} when online.`
-        : state === 'error'
-          ? (syncStatus.error || 'Sync paused — retrying automatically.')
-          : 'Local preview — sign in on your live site to keep your money data private & synced across devices.'
-
-  return <div className={`sleep-sync-bar money-sync-bar state-${state}`} role="status" aria-live="polite">
-    <span className="sleep-sync-icon" aria-hidden="true">
-      {isOfflineOrErr ? <CloudOff size={13} /> : <Cloud size={13} />}
-    </span>
-    <span className="sleep-sync-text">{label}</span>
-    {isLocal
-      ? <a className="sleep-sync-action" href="/account">Account</a>
-      : <button type="button" className="sleep-sync-action" disabled={state === 'syncing'} onClick={() => window.dispatchEvent(new CustomEvent(SYNC_NOW_EVENT))}>
-        <RefreshCw size={11} className={state === 'syncing' ? 'spin' : ''} /> Sync now
-      </button>}
-  </div>
 }
 
 function MoneyChartTooltip({ active, payload, label }) {
@@ -886,7 +845,6 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
       <span className="m-orb o2" />
       <i className="m-spark s1" /><i className="m-spark s2" /><i className="m-spark s3" /><i className="m-spark s4" /><i className="m-spark s5" /><i className="m-spark s6" />
     </div>
-    <MoneySyncBar />
 
     {notice && <div className="sleep-notice money-notice" role="status">
       <CheckCircle2 size={15} />

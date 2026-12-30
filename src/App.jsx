@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen,
   Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud,
-  Droplets, Flame, Grid2X2, GripVertical, Leaf, Moon, MoonStar, MoreHorizontal, Pencil, Plus, Settings2, Sparkles, Star, Sun, Target,
+  Droplets, Flame, Grid2X2, GripVertical, Leaf, Moon, MoonStar, MoreHorizontal, NotebookPen, Pencil, Plus, Settings2, Sparkles, Star, Sun, Target,
   Trash2, TrendingUp, Wallet, X, Zap,
 } from 'lucide-react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, freshDemoData, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
+import { countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
 import SleepTrackerPage, { SleepModal } from './SleepTracker.jsx'
 import MoneyTrackerPage from './MoneyTracker.jsx'
+import JournalPage from './Journal.jsx'
+import './journal.css'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -26,6 +28,7 @@ const navItems = [
   { id: 'library', label: 'Library', icon: BookOpen },
   { id: 'sleep', label: 'Sleep Tracker', icon: MoonStar },
   { id: 'money', label: 'Money Tracker', icon: Wallet },
+  { id: 'journal', label: 'Journal', icon: NotebookPen },
   { id: 'habits', label: 'My habits', icon: CheckCircle2 },
   { id: 'statistics', label: 'Statistics', icon: BarChart3 },
   { id: 'year', label: 'Year overview', icon: Activity },
@@ -125,7 +128,7 @@ function Sidebar({ view, setView, onSettings, onProfileClick, habitCount, displa
 }
 
 function Topbar({ view, month, setMonth, onSettings, today }) {
-  const title = { dashboard: 'Dashboard', library: 'Library', sleep: 'Sleep Tracker', money: 'Money Tracker', habits: 'My habits', statistics: 'Statistics', year: 'Year overview' }[view]
+  const title = { dashboard: 'Dashboard', library: 'Library', sleep: 'Sleep Tracker', money: 'Money Tracker', journal: 'Journal', habits: 'My habits', statistics: 'Statistics', year: 'Year overview' }[view]
   const currentYear = today.getFullYear()
   const currentMonth = today.getMonth()
   const currentDay = today.getDate()
@@ -157,6 +160,7 @@ function Intro({ view, month, stats, onAddHabit, onAddSleep }) {
     library: ['Make room for good books.', 'Track the stories and ideas shaping your year, one page at a time.'],
     sleep: ['Rest well, rise steady.', 'Track your nightly rhythm and give your mind room to recover.'],
     money: ['Every rupee, accounted for.', 'A calm student money tracker for pocket money, UPI spends, and goals.'],
+    journal: ['Write it down, keep it close.', 'A quiet hardcover space for your thoughts, gratitude, and 2027 story.'],
   }[view]
   return <div className="page-intro">
     <div><div className="eyebrow"><span className="eyebrow-line" /> {view === 'year' ? 'YOUR 2027 IN REVIEW' : `${MONTHS[month].toUpperCase()} · 2027`}</div><h1>{copy[0]}</h1><p>{copy[1]}</p></div>
@@ -1513,7 +1517,7 @@ function formatSyncTime(iso) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-function SettingsModal({ settings, onClose, onReset, onDemo, onSaveProfile, onThemeChange }) {
+function SettingsModal({ settings, onClose, onSaveProfile, onThemeChange }) {
   const [displayName, setDisplayName] = useState(settings.displayName || 'Ajay Hiremath')
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName || 'Personal workspace')
   const [saved, setSaved] = useState(false)
@@ -1561,7 +1565,7 @@ function SettingsModal({ settings, onClose, onReset, onDemo, onSaveProfile, onTh
       </div>
     </div>
     <a className="settings-info account-settings-link" href="/account"><span><Cloud size={17} /></span><div><b>Email account</b><small>{syncStatus.email || 'View the email linked to your tracker or sign out.'}</small></div><span className="account-link-label">OPEN <ArrowRight size={12} /></span></a>
-    <div className={`settings-info sync-status-row sync-${syncStatus.state}`}><span><Settings2 size={17} /></span><div><b>Cloud &amp; local sync</b><small>{syncDetail}</small></div><div className="sync-status-actions"><span className="saved-pill"><i /> {syncLabel}</span>{syncStatus.state !== 'local' && <button type="button" className="sync-now-btn" disabled={syncStatus.state === 'syncing'} onClick={() => window.dispatchEvent(new CustomEvent(SYNC_NOW_EVENT))}>Sync now</button>}</div></div><div className="settings-divider" /><div className="settings-actions"><div><b>Clear tracking history</b><small>Remove every daily check-in. Your habits and goals stay in place.</small></div><button className="button-danger" onClick={onReset}><Trash2 size={14} /> Reset tracking</button></div><div className="settings-actions"><div><b>Restore the demo</b><small>Bring back the sample habits and January progress.</small></div><button className="button-quiet outlined" onClick={onDemo}>Restore sample</button></div><button className="modal-done" onClick={onClose}>Done</button></div></ModalShell>
+    <div className={`settings-info sync-status-row sync-${syncStatus.state}`}><span><Settings2 size={17} /></span><div><b>Cloud &amp; local sync</b><small>{syncDetail}</small></div><div className="sync-status-actions"><span className="saved-pill"><i /> {syncLabel}</span>{syncStatus.state !== 'local' && <button type="button" className="sync-now-btn" disabled={syncStatus.state === 'syncing'} onClick={() => window.dispatchEvent(new CustomEvent(SYNC_NOW_EVENT))}>Sync now</button>}</div></div><button className="modal-done" onClick={onClose}>Done</button></div></ModalShell>
 }
 
 function ModalShell({ children, onClose }) {
@@ -1584,6 +1588,7 @@ export default function App() {
   }
   useEffect(() => () => window.clearTimeout(sleepNoticeTimerRef.current), [])
   const lastDataRef = useRef(data)
+  const journalDirtyDateRef = useRef(null)
   useEffect(() => {
     if (lastDataRef.current === data) return
     lastDataRef.current = data
@@ -1592,12 +1597,37 @@ export default function App() {
   useEffect(() => {
     const restoreCloudData = (event) => {
       const normalized = normalizeData(event.detail)
-      lastDataRef.current = normalized
-      setData(normalized)
+      setData((current) => {
+        const dirtyDate = journalDirtyDateRef.current
+        if (dirtyDate && current.journal?.entries) {
+          const next = {
+            ...normalized,
+            journal: {
+              ...normalized.journal,
+              entries: { ...(normalized.journal?.entries || {}) },
+            },
+          }
+          if (current.journal.entries[dirtyDate]) next.journal.entries[dirtyDate] = current.journal.entries[dirtyDate]
+          else delete next.journal.entries[dirtyDate]
+          lastDataRef.current = next
+          return next
+        }
+        lastDataRef.current = normalized
+        return normalized
+      })
     }
     window.addEventListener(DATA_REPLACED_EVENT, restoreCloudData)
     return () => window.removeEventListener(DATA_REPLACED_EVENT, restoreCloudData)
   }, [])
+  const saveJournal = (updater) => {
+    const current = lastDataRef.current
+    const nextJournal = typeof updater === 'function' ? updater(current.journal) : updater
+    const nextData = { ...current, journal: nextJournal }
+    const result = saveData(nextData)
+    lastDataRef.current = nextData
+    setData(nextData)
+    return result
+  }
   const [spideyBurst, setSpideyBurst] = useState(0)
   const theme = ['dark', 'spiderman'].includes(data.settings.theme) ? data.settings.theme : 'light'
   useEffect(() => {
@@ -1672,8 +1702,6 @@ export default function App() {
     onToggle: (id) => updateGoals(goals.map((goal) => goal.id === id ? { ...goal, done: !goal.done } : goal)),
     onDelete: (goal) => { if (window.confirm(`Remove “${goal.title}” from your monthly goals?`)) updateGoals(goals.filter((item) => item.id !== goal.id)) },
   }
-  const resetTracking = () => { if (window.confirm('Clear all daily habit check-ins for 2027? This can’t be undone.')) { setData((current) => ({ ...current, records: {} })); setModal(null) } }
-  const restoreDemo = () => { if (window.confirm('Restore the original January demo data? This replaces your current habits, goals, and check-ins.')) { setData(freshDemoData()); setMonth(0); setModal(null) } }
   return <div className="app-shell">
     {theme === 'spiderman' && <SpidermanFx burstKey={spideyBurst} />}
     <Sidebar view={view} setView={setView} habitCount={data.habits.filter((habit) => habit.active).length} displayName={data.settings.displayName} workspaceName={data.settings.workspaceName} onProfileClick={() => setModal({ type: 'settings' })} onSettings={() => setModal({ type: 'settings' })} />
@@ -1686,6 +1714,7 @@ export default function App() {
         {view === 'library' && <LibraryPage books={data.books || []} theme={theme} selectedBookId={modal?.type === 'bookDetail' ? modal.bookId : null} onSelectBook={(book) => setModal({ type: 'bookDetail', bookId: book.id })} onAdd={() => setModal({ type: 'book' })} onEdit={(book) => setModal({ type: 'book', book })} onDelete={deleteBook} onPatch={patchBook} onReorderBooks={reorderBooks} onMoveBook={moveBook} />}
         {view === 'sleep' && <SleepTrackerPage logs={data.sleepLogs || []} sleepGoalHours={Number(data.settings.sleepGoalHours) || 8} onSaveGoal={saveSleepGoal} sleepRoom={data.settings.sleepRoom} onSaveSleepRoom={(sleepRoom) => setData((current) => ({ ...current, settings: { ...current.settings, sleepRoom } }))} onAdd={() => setModal({ type: 'sleep' })} onEdit={(record) => setModal({ type: 'sleep', record })} onDelete={deleteSleepLog} notice={sleepNotice} onDismissNotice={() => setSleepNotice('')} Ring={Ring} today={today} month={month} />}
         {view === 'money' && <MoneyTrackerPage money={data.money} onChangeMoney={(updater) => setData((current) => ({ ...current, money: typeof updater === 'function' ? updater(current.money) : updater }))} Ring={Ring} ModalShell={ModalShell} uid={uid} today={today} theme={theme} />}
+        {view === 'journal' && <JournalPage journal={data.journal} onSaveJournal={saveJournal} onDirtyChange={(date) => { journalDirtyDateRef.current = date }} habits={data.habits} records={data.records} sleepLogs={data.sleepLogs || []} toggleCell={toggleCell} displayName={data.settings.displayName} appTheme={theme} today={today} />}
         <footer className="page-footer"><span>© 2027 HABIT27</span><span className="footer-mark">BUILT FOR YOUR BECOMING <BrandMark className="footer-brand-mark" /></span></footer>
       </div>
     </main>
@@ -1693,7 +1722,7 @@ export default function App() {
     {modal?.type === 'goal' && <GoalModal goal={modal.goal} month={month} onClose={() => setModal(null)} onSave={saveGoal} />}
     {modal?.type === 'book' && <BookModal book={modal.book} today={today} onClose={() => setModal(null)} onSave={(book) => { saveBook(book); setModal(null) }} onDelete={deleteBook} />}
     {activeBook && <BookDetailModal book={activeBook} today={today} onClose={() => setModal(null)} onPatch={patchBook} onSaveBook={saveBook} onDelete={deleteBook} />}
-    {modal?.type === 'settings' && <SettingsModal settings={data.settings} onClose={() => setModal(null)} onReset={resetTracking} onDemo={restoreDemo} onSaveProfile={saveProfile} onThemeChange={(nextTheme) => { if (nextTheme === 'spiderman') setSpideyBurst((n) => n + 1); setData((current) => ({ ...current, settings: { ...current.settings, theme: nextTheme } })) }} />}
+    {modal?.type === 'settings' && <SettingsModal settings={data.settings} onClose={() => setModal(null)} onSaveProfile={saveProfile} onThemeChange={(nextTheme) => { if (nextTheme === 'spiderman') setSpideyBurst((n) => n + 1); setData((current) => ({ ...current, settings: { ...current.settings, theme: nextTheme } })) }} />}
     {modal?.type === 'sleep' && <SleepModal record={modal.record} today={today} onClose={() => setModal(null)} onSave={saveSleepLog} ModalShell={ModalShell} uid={uid} />}
   </div>
 }

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  AlarmClock, ArrowRight, BedDouble, Check, CheckCircle2, Cloud, CloudOff, Flame, MoonStar,
-  Pencil, Plus, RefreshCw, Sparkles, Star, Sunrise, Target, Trash2, TrendingUp, X,
+  AlarmClock, ArrowRight, BedDouble, Check, CheckCircle2, Flame, MoonStar,
+  Pencil, Plus, Sparkles, Star, Sunrise, Target, Trash2, TrendingUp, X,
 } from 'lucide-react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { calcSleepMinutes, dateKey, formatDuration, formatTime12h, percent, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
+import { calcSleepMinutes, dateKey, formatDuration, formatTime12h, percent } from './data.js'
 import SleepRoom from './SleepRoom.jsx'
 
 const SLEEP_QUALITIES = [
@@ -176,46 +176,6 @@ export function SleepModal({ record, today, onClose, onSave, ModalShell, uid }) 
   </ModalShell>
 }
 
-function formatSyncClock(iso) {
-  if (!iso) return ''
-  const dt = new Date(iso)
-  if (Number.isNaN(dt.getTime())) return ''
-  return dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-}
-
-function SleepSyncBar() {
-  const [syncStatus, setSyncStatus] = useState(() => (typeof window !== 'undefined' && window.__habit27SyncStatus) || { state: 'local', email: '', lastSyncedAt: null, error: '' })
-  useEffect(() => {
-    const onStatus = (event) => { if (event.detail) setSyncStatus(event.detail) }
-    window.addEventListener(SYNC_STATUS_EVENT, onStatus)
-    return () => window.removeEventListener(SYNC_STATUS_EVENT, onStatus)
-  }, [])
-  const state = syncStatus.state || 'local'
-  const isLocal = state === 'local'
-  const isOfflineOrErr = state === 'offline' || state === 'error'
-  const label = state === 'synced'
-    ? `Synced to ${syncStatus.email || 'your email'}${syncStatus.lastSyncedAt ? ` · ${formatSyncClock(syncStatus.lastSyncedAt)}` : ''}`
-    : state === 'syncing'
-      ? `Syncing sleep logs & room to ${syncStatus.email || 'your email'}…`
-      : state === 'offline'
-        ? `Offline — saved here, will sync to ${syncStatus.email || 'your email'} when online.`
-        : state === 'error'
-          ? (syncStatus.error || 'Sync paused — retrying automatically.')
-          : 'Local preview — sign in on your live site to sync sleep records & room across phone and laptop.'
-
-  return <div className={`sleep-sync-bar state-${state}`} role="status" aria-live="polite">
-    <span className="sleep-sync-icon" aria-hidden="true">
-      {isOfflineOrErr ? <CloudOff size={13} /> : <Cloud size={13} />}
-    </span>
-    <span className="sleep-sync-text">{label}</span>
-    {isLocal
-      ? <a className="sleep-sync-action" href="/account">Account</a>
-      : <button type="button" className="sleep-sync-action" disabled={state === 'syncing'} onClick={() => window.dispatchEvent(new CustomEvent(SYNC_NOW_EVENT))}>
-        <RefreshCw size={11} className={state === 'syncing' ? 'spin' : ''} /> Sync now
-      </button>}
-  </div>
-}
-
 export default function SleepTrackerPage({
   logs,
   sleepGoalHours,
@@ -359,7 +319,6 @@ export default function SleepTrackerPage({
   }
 
   return <div className="sleep-page">
-    <SleepSyncBar />
     {notice && <div className="sleep-notice" role="status">
       <CheckCircle2 size={15} />
       <span>{notice}</span>

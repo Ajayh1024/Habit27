@@ -100,14 +100,63 @@ export const defaultMoney = {
   },
 }
 
+export const JOURNAL_FONTS = [
+  { id: 'Caveat', label: 'Caveat', family: "'Caveat', cursive", scale: 1.24 },
+  { id: 'Kalam', label: 'Kalam', family: "'Kalam', cursive", scale: 1.02 },
+  { id: 'Patrick Hand', label: 'Patrick Hand', family: "'Patrick Hand', cursive", scale: 1.12 },
+  { id: 'Indie Flower', label: 'Indie Flower', family: "'Indie Flower', cursive", scale: 1.06 },
+  { id: 'Shadows Into Light', label: 'Shadows Into Light', family: "'Shadows Into Light', cursive", scale: 1.08 },
+  { id: 'Dancing Script', label: 'Dancing Script', family: "'Dancing Script', cursive", scale: 1.2 },
+  { id: 'Lora', label: 'Lora', family: "'Lora', serif", scale: 0.96 },
+  { id: 'Special Elite', label: 'Special Elite', family: "'Special Elite', monospace", scale: 0.92 },
+  { id: 'DM Sans', label: 'DM Sans', family: "'DM Sans', sans-serif", scale: 0.95 },
+]
+
+export const JOURNAL_SIZES = ['small', 'medium', 'large']
+export const JOURNAL_PAPERS = ['ruled', 'dotted', 'grid', 'plain']
+export const JOURNAL_INKS = [
+  { name: 'Graphite', light: '#27342E', dark: '#E1E3E1' },
+  { name: 'Forest', light: '#255B42', dark: '#A8D5AE' },
+  { name: 'Midnight', light: '#1F3A6B', dark: '#9DB8F2' },
+  { name: 'Maroon', light: '#7A2E3A', dark: '#F0A3AC' },
+  { name: 'Plum', light: '#5B3A6E', dark: '#D2B3E8' },
+  { name: 'Teal', light: '#1F6360', dark: '#8FD3CD' },
+  { name: 'Sepia', light: '#6B4A2B', dark: '#DCBD93' },
+  { name: 'Crimson', light: '#B3202A', dark: '#FF8E91' },
+]
+export const JOURNAL_THEMES = [
+  { id: 'auto', label: 'Auto', paper: '#FDFCF7', cover: '#347858', accent: '#D89C6A', isDark: false },
+  { id: 'sage', label: 'Sage', paper: '#FDFCF7', cover: '#347858', accent: '#D89C6A', isDark: false },
+  { id: 'night', label: 'Night', paper: '#1B1D1C', cover: '#111312', accent: '#75AD7D', isDark: true },
+  { id: 'web', label: 'Web', paper: '#121A33', cover: '#E62429', accent: '#2A6BF2', isDark: true },
+  { id: 'vintage', label: 'Vintage Leather', paper: '#F3E7CF', cover: '#6B4226', accent: '#B8893B', isDark: false },
+  { id: 'blossom', label: 'Blossom', paper: '#FDF3F4', cover: '#B3829B', accent: '#D17D6B', isDark: false },
+  { id: 'ocean', label: 'Ocean', paper: '#F2F8F9', cover: '#2F5D73', accent: '#7E9FA0', isDark: false },
+]
+export const JOURNAL_MOODS = ['amazing', 'happy', 'calm', 'low', 'stressed']
+
+export const defaultJournal = {
+  entries: {},
+  notes: [],
+  prefs: {
+    font: 'Caveat',
+    size: 'medium',
+    ink: 'Graphite',
+    paper: 'ruled',
+    theme: 'auto',
+    pinEnabled: false,
+    pinHash: '',
+  },
+}
+
 const defaults = {
   habits: defaultHabits,
-  records: seededRecords(),
+  records: {},
   goals: {
     '2027-01': [
-      { id: 'g1', title: 'Finish the first Java course module', done: true },
-      { id: 'g2', title: 'Read one book from start to finish', done: true },
-      { id: 'g3', title: 'Complete 12 movement sessions', done: true },
+      { id: 'g1', title: 'Finish the first Java course module', done: false },
+      { id: 'g2', title: 'Read one book from start to finish', done: false },
+      { id: 'g3', title: 'Complete 12 movement sessions', done: false },
       { id: 'g4', title: 'Keep a consistent sleep routine', done: false },
     ],
   },
@@ -123,6 +172,7 @@ const defaults = {
   books: defaultBooks,
   sleepLogs: [],
   money: defaultMoney,
+  journal: defaultJournal,
 }
 
 function normalizeSleepLogs(rawLogs) {
@@ -249,6 +299,69 @@ export function formatINR(value, { showDecimals = false } = {}) {
   }).format(safe)
 }
 
+export function normalizeJournal(rawJournal) {
+  if (!rawJournal || typeof rawJournal !== 'object') return structuredClone(defaultJournal)
+  const validFonts = JOURNAL_FONTS.map((f) => f.id)
+  const validInks = JOURNAL_INKS.map((i) => i.name)
+  const validThemes = JOURNAL_THEMES.map((t) => t.id)
+  const rawPrefs = rawJournal.prefs && typeof rawJournal.prefs === 'object' ? rawJournal.prefs : {}
+  const prefs = {
+    font: validFonts.includes(rawPrefs.font) ? rawPrefs.font : defaultJournal.prefs.font,
+    size: JOURNAL_SIZES.includes(rawPrefs.size) ? rawPrefs.size : defaultJournal.prefs.size,
+    ink: validInks.includes(rawPrefs.ink) ? rawPrefs.ink : defaultJournal.prefs.ink,
+    paper: JOURNAL_PAPERS.includes(rawPrefs.paper) ? rawPrefs.paper : defaultJournal.prefs.paper,
+    theme: validThemes.includes(rawPrefs.theme) ? rawPrefs.theme : defaultJournal.prefs.theme,
+    pinEnabled: Boolean(rawPrefs.pinEnabled && typeof rawPrefs.pinHash === 'string' && rawPrefs.pinHash.trim()),
+    pinHash: typeof rawPrefs.pinHash === 'string' ? rawPrefs.pinHash.trim() : '',
+  }
+  const entries = {}
+  const rawEntries = rawJournal.entries && typeof rawJournal.entries === 'object' && !Array.isArray(rawJournal.entries) ? rawJournal.entries : {}
+  Object.entries(rawEntries).forEach(([key, raw]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !raw || typeof raw !== 'object') return
+    const rawGrat = Array.isArray(raw.gratitude) ? raw.gratitude : []
+    const gratitude = [0, 1, 2].map((idx) => (typeof rawGrat[idx] === 'string' ? rawGrat[idx] : ''))
+    const tags = Array.isArray(raw.tags)
+      ? [...new Set(raw.tags.filter((t) => typeof t === 'string').map((t) => t.trim().slice(0, 28)).filter(Boolean))].slice(0, 12)
+      : []
+    const stickers = Array.isArray(raw.stickers)
+      ? raw.stickers.filter((s) => typeof s === 'string' && s.trim()).slice(0, 6)
+      : []
+    const photoIds = Array.isArray(raw.photoIds)
+      ? raw.photoIds.filter((id) => typeof id === 'string' && id.trim()).slice(0, 2)
+      : []
+    entries[key] = {
+      title: typeof raw.title === 'string' ? raw.title.slice(0, 140) : '',
+      body: typeof raw.body === 'string' ? raw.body : '',
+      mood: JOURNAL_MOODS.includes(raw.mood) ? raw.mood : '',
+      gratitude,
+      tags,
+      stickers,
+      photoIds,
+      bookmark: Boolean(raw.bookmark),
+      favorite: Boolean(raw.favorite),
+      font: validFonts.includes(raw.font) ? raw.font : '',
+      size: JOURNAL_SIZES.includes(raw.size) ? raw.size : '',
+      ink: validInks.includes(raw.ink) ? raw.ink : '',
+      paper: JOURNAL_PAPERS.includes(raw.paper) ? raw.paper : '',
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
+    }
+  })
+  const validNoteColors = ['yellow', 'mint', 'peach', 'sky', 'lavender']
+  const notes = Array.isArray(rawJournal.notes)
+    ? rawJournal.notes
+      .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim())
+      .map((item) => ({
+        id: item.id.trim().slice(0, 48),
+        text: typeof item.text === 'string' ? item.text.slice(0, 800) : '',
+        color: validNoteColors.includes(item.color) ? item.color : 'yellow',
+        pinned: Boolean(item.pinned),
+        updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : '',
+      }))
+      .slice(0, 40)
+    : []
+  return { entries, prefs, notes }
+}
+
 export function normalizeData(parsed) {
   if (!parsed || typeof parsed !== 'object') return structuredClone(defaults)
   const settings = { ...defaults.settings, ...(parsed.settings || {}) }
@@ -280,6 +393,7 @@ export function normalizeData(parsed) {
     books: Array.isArray(parsed.books) ? parsed.books : structuredClone(defaultBooks),
     sleepLogs: normalizeSleepLogs(parsed.sleepLogs),
     money: normalizeMoney(parsed.money),
+    journal: normalizeJournal(parsed.journal),
   }
 }
 
@@ -321,10 +435,16 @@ export function loadData() {
 }
 
 export function saveData(data) {
+  let ok = true
+  let error = ''
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-  } catch { /* storage can be disabled or full; still notify cloud sync */ }
+  } catch (err) {
+    ok = false
+    error = err?.message || 'Storage is full or unavailable.'
+  }
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DATA_SAVED_EVENT, { detail: data }))
+  return { ok, error }
 }
 
 export function replaceLocalData(data) {
@@ -332,7 +452,11 @@ export function replaceLocalData(data) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DATA_REPLACED_EVENT, { detail: data }))
 }
 
-export function freshDemoData() { return structuredClone(defaults) }
+export function freshDemoData(existingJournal = null) {
+  const base = structuredClone(defaults)
+  if (existingJournal && typeof existingJournal === 'object') base.journal = normalizeJournal(existingJournal)
+  return base
+}
 
 export const dateKey = (year, month, day) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 export const habitHasStarted = (habit, key) => !habit.startDate || key >= habit.startDate
