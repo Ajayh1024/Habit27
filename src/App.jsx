@@ -2,14 +2,14 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen,
   Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud,
-  Droplets, Flame, Grid2X2, GripVertical, Leaf, Minus, Moon, MoonStar, MoreHorizontal, NotebookPen, Pencil, Plus, RotateCcw, Settings2, Sparkles, Star, Sun, Target,
+  Droplets, Flame, Grid2X2, GripVertical, Leaf, Minus, Moon, MoonStar, MoreHorizontal, NotebookPen, Pencil, Plus, RotateCcw, Settings2, Sparkles, Star, Sun, Sunrise, Sunset, Target,
   Trash2, TrendingUp, Wallet, X, Zap,
 } from 'lucide-react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { calcSleepMinutes, countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, formatDuration, formatTime12h, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
+import { calcSleepMinutes, countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, formatDuration, formatINR, formatTime12h, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
 import SleepTrackerPage, { SleepModal } from './SleepTracker.jsx'
 import MoneyTrackerPage from './MoneyTracker.jsx'
 import JournalPage from './Journal.jsx'
@@ -398,7 +398,32 @@ function DashboardShowcase({ data, today, setView }) {
   const latestEntry = entries[todayKey] || (filledKeys.length ? entries[filledKeys[filledKeys.length - 1]] : null)
   const entrySnippet = latestEntry?.title?.trim() || latestEntry?.body?.trim().slice(0, 44) || ''
 
-  return <section className="dash-quick-row" aria-label="Library, Sleep Tracker, and Journal">
+  const money = data.money || {}
+  const mTx = Array.isArray(money.transactions) ? money.transactions : []
+  const mGoals = Array.isArray(money.savingsGoals) ? money.savingsGoals : []
+  const mLoans = Array.isArray(money.loans) ? money.loans : []
+  const monthPrefix = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`
+  const mReceived = mTx.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0)
+  const mSpent = mTx.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0)
+  const mMonthSpent = mTx.filter((t) => t.type === 'expense' && t.date?.startsWith(monthPrefix)).reduce((s, t) => s + (Number(t.amount) || 0), 0)
+  const mSaved = mGoals.reduce((s, g) => s + (Number(g.savedAmount) || 0), 0)
+  let mLent = 0
+  let mBorrowed = 0
+  let mActiveLoans = 0
+  mLoans.forEach((loan) => {
+    const rem = loan.settled ? 0 : Math.max(0, (Number(loan.amount) || 0) - (Number(loan.paidAmount) || 0))
+    if (rem > 0.004) {
+      mActiveLoans += 1
+      if (loan.direction === 'lent') mLent += rem
+      else mBorrowed += rem
+    }
+  })
+  const mBalance = mReceived - mSpent - mSaved + mBorrowed - mLent
+  const mMonthlyLimit = Number(money.budgets?.monthlyLimit) || 0
+  const mBudgetPct = mMonthlyLimit > 0 ? Math.min(100, percent(mMonthSpent, mMonthlyLimit)) : 0
+  const mBarPct = mMonthlyLimit > 0 ? mBudgetPct : (mReceived > 0 ? Math.min(100, percent(mSpent + mSaved, mReceived)) : 0)
+
+  return <section className="dash-quick-row" aria-label="Library, Sleep Tracker, Money Tracker, and Journal">
     {/* 1. LIBRARY */}
     <button type="button" className="card dash-qcard dash-q-library" onClick={() => setView('library')}>
       <div className="dash-q-top">
@@ -520,7 +545,224 @@ function DashboardShowcase({ data, today, setView }) {
         <ArrowRight size={13} />
       </div>
     </button>
+
+    {/* 4. MONEY TRACKER */}
+    <button type="button" className="card dash-qcard dash-q-money" onClick={() => setView('money')}>
+      <div className="dash-q-top">
+        <div className="dash-q-label">
+          <span className="dash-spot-icon mon"><Wallet size={14} /></span>
+          <div>
+            <b>Money Tracker</b>
+            <span>
+              {mActiveLoans > 0
+                ? `${mActiveLoans} active ${mActiveLoans === 1 ? 'loan' : 'loans'}`
+                : mGoals.length > 0
+                  ? `${mGoals.length} savings ${mGoals.length === 1 ? 'goal' : 'goals'}`
+                  : `${formatINR(mMonthSpent)} this month`}
+            </span>
+          </div>
+        </div>
+        <div className="dash-q-art-wallet" aria-hidden="true">
+          <span className="dash-q-wcard" />
+          <span className="dash-q-wbody">
+            <i className="dash-q-wclasp" />
+          </span>
+          <span className="dash-q-coin">₹</span>
+        </div>
+      </div>
+
+      <div className="dash-q-stat">
+        <strong>{formatINR(mBalance)}</strong>
+        <small>balance</small>
+      </div>
+
+      <div className="dash-q-meta">
+        <span>
+          {mMonthlyLimit > 0
+            ? `Spent ${formatINR(mMonthSpent)} of ${formatINR(mMonthlyLimit)}`
+            : mActiveLoans > 0
+              ? `Lent ${formatINR(mLent)} · Borrowed ${formatINR(mBorrowed)}`
+              : `Received ${formatINR(mReceived)} · Saved ${formatINR(mSaved)}`}
+        </span>
+        <div className="dash-mini-track">
+          <i
+            className={`mon-bar ${mMonthlyLimit > 0 && mMonthSpent > mMonthlyLimit ? 'over' : ''}`}
+            style={{ width: `${mBarPct}%` }}
+          />
+        </div>
+      </div>
+
+      <div className="dash-q-foot">
+        <span>Open money tracker</span>
+        <ArrowRight size={13} />
+      </div>
+    </button>
   </section>
+}
+
+function AquaFish({ y, scale = 1, body, fin, stripe, dir = 'rtl', swimClass = 's1', tailClass = 't1', delay = '0s', opacity = 0.94 }) {
+  return (
+    <g className={`wa-fish ${dir === 'ltr' ? 'is-ltr' : 'is-rtl'} ${swimClass}`} style={{ animationDelay: delay }} opacity={opacity}>
+      <g transform={`translate(0 ${y}) scale(${dir === 'ltr' ? scale : -scale} ${scale})`}>
+        {/* Articulated wagging tail fin */}
+        <g className={`wa-tail ${tailClass}`} style={{ animationDelay: delay }}>
+          <path d="M -21 0 C -29 -7, -36 -11, -39 -10 C -35 -4, -34 0, -39 10 C -36 11, -29 7, -21 0 Z" fill={fin} opacity="0.88" />
+        </g>
+        {/* Dorsal & pelvic translucent fins */}
+        <path d="M -10 -7 C -5 -16, 6 -16, 11 -6 Z" fill={fin} opacity="0.72" />
+        <path d="M -6 7 C -3 13, 3 13, 6 7 Z" fill={fin} opacity="0.68" />
+        {/* Streamlined fish body */}
+        <path d="M -23 0 C -17 -10, 4 -12, 19 -3 C 23 -1, 24 0.5, 22 2.5 C 12 11, -13 11, -23 0 Z" fill={body} />
+        {/* Subtle dorsal shading / stripe marking */}
+        {stripe && <path d="M -12 -6 C -4 -9, 6 -8, 12 -4 C 5 -2, -3 -2, -12 -6 Z" fill={stripe} opacity="0.45" />}
+        {/* Belly highlight */}
+        <path d="M -12 5 C -4 8, 7 7, 15 3 C 6 5, -3 5, -12 5 Z" fill="rgba(255,255,255,0.42)" />
+        {/* Tiny fluttering pectoral fin */}
+        <path className="wa-pec" d="M 3 2 C -2 4, -5 8, -3 10 C 1 8, 4 5, 5 2 Z" fill={fin} opacity="0.78" />
+        {/* Gill arc & eye */}
+        <path d="M 10 -4 C 8 -1, 8 2, 10 5" stroke="rgba(25, 40, 50, 0.25)" strokeWidth="1" fill="none" strokeLinecap="round" />
+        <circle cx="15.5" cy="-1.6" r="2.1" fill="#13222b" />
+        <circle cx="16.2" cy="-2.2" r="0.75" fill="#ffffff" />
+      </g>
+    </g>
+  )
+}
+
+function AquaGrass({ x, y, height = 96, width = 10, color, swayClass = 'p1', delay = '0s', opacity = 0.85 }) {
+  return (
+    <g transform={`translate(${x} ${y})`} opacity={opacity}>
+      <path
+        className={`wa-plant ${swayClass}`}
+        style={{ animationDelay: delay }}
+        d={`M ${-width * 0.5} 6 C ${-width * 0.8} ${-height * 0.35}, ${width * 0.9} ${-height * 0.68}, ${-width * 0.15} ${-height} C ${width * 0.35} ${-height * 0.65}, ${width * 1.4} ${-height * 0.32}, ${width * 0.5} 6 Z`}
+        fill={color}
+      />
+    </g>
+  )
+}
+
+function AquaKelp({ x, y, scale = 1, stemColor, leafColor, swayClass = 'p2', delay = '0s', opacity = 0.9 }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>
+      <g className={`wa-plant ${swayClass}`} style={{ animationDelay: delay }}>
+        <path d="M 0 6 C -4 -22, 6 -48, -2 -76 C -5 -88, 2 -102, 0 -114" stroke={stemColor} strokeWidth="2.4" strokeLinecap="round" fill="none" />
+        <ellipse cx="-8" cy="-24" rx="10" ry="4.5" transform="rotate(-26 -8 -24)" fill={leafColor} />
+        <ellipse cx="9" cy="-42" rx="11" ry="4.8" transform="rotate(24 9 -42)" fill={leafColor} />
+        <ellipse cx="-7" cy="-60" rx="10.5" ry="4.4" transform="rotate(-28 -7 -60)" fill={leafColor} />
+        <ellipse cx="7" cy="-78" rx="9.5" ry="4" transform="rotate(22 7 -78)" fill={leafColor} />
+        <ellipse cx="-5" cy="-94" rx="8" ry="3.5" transform="rotate(-24 -5 -94)" fill={leafColor} />
+        <ellipse cx="1" cy="-112" rx="6" ry="3" transform="rotate(-6 1 -112)" fill={leafColor} />
+      </g>
+    </g>
+  )
+}
+
+function WaterAquariumBackdrop({ goalMet }) {
+  const uid = useId().replace(/:/g, '')
+  const bubbles = [
+    { cx: 52, cy: 292, r: 3.2, d: '-0.8s', t: '5.2s' },
+    { cx: 66, cy: 280, r: 2.0, d: '-2.9s', t: '4.4s' },
+    { cx: 142, cy: 300, r: 2.5, d: '-1.5s', t: '6.0s' },
+    { cx: 290, cy: 298, r: 2.8, d: '-3.7s', t: '5.6s' },
+    { cx: 368, cy: 286, r: 3.5, d: '-2.1s', t: '4.8s' },
+    { cx: 452, cy: 294, r: 2.2, d: '-4.2s', t: '5.1s' },
+    { cx: 486, cy: 280, r: 4.0, d: '-0.3s', t: '6.4s' },
+    { cx: 504, cy: 298, r: 2.4, d: '-3.1s', t: '4.6s' },
+    { cx: 522, cy: 274, r: 3.0, d: '-1.9s', t: '5.8s' },
+  ]
+
+  return (
+    <div className={`wa-backdrop ${goalMet ? 'is-met' : ''}`} aria-hidden="true">
+      <svg className="wa-svg" viewBox="0 0 560 340" preserveAspectRatio="xMidYMid slice" fill="none">
+        <defs>
+          <linearGradient id={`wa-bg-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: 'var(--wa-top)' }} />
+            <stop offset="52%" style={{ stopColor: 'var(--wa-mid)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--wa-bot)' }} />
+          </linearGradient>
+          <linearGradient id={`wa-ray-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: 'var(--wa-ray)' }} stopOpacity="0.45" />
+            <stop offset="100%" style={{ stopColor: 'var(--wa-ray)' }} stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={`wa-sand-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: 'var(--wa-sand-top)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--wa-sand-bot)' }} />
+          </linearGradient>
+        </defs>
+
+        {/* Full water body fill */}
+        <rect width="560" height="340" fill={`url(#wa-bg-${uid})`} />
+
+        {/* Sunlight caustic god rays */}
+        <g className="wa-rays">
+          <polygon points="72,0 132,0 245,340 120,340" fill={`url(#wa-ray-${uid})`} />
+          <polygon points="210,0 262,0 382,340 288,340" fill={`url(#wa-ray-${uid})`} />
+          <polygon points="348,0 412,0 532,340 422,340" fill={`url(#wa-ray-${uid})`} />
+          <polygon points="468,0 512,0 585,340 505,340" fill={`url(#wa-ray-${uid})`} />
+        </g>
+
+        {/* Undulating top water surface shimmer */}
+        <path
+          className="wa-surface s1"
+          d="M -120 12 Q -60 2, 0 12 T 120 12 T 240 12 T 360 12 T 480 12 T 600 12 T 720 12 V 0 H -120 Z"
+          fill="rgba(255,255,255,0.28)"
+        />
+        <path
+          className="wa-surface s2"
+          d="M -120 20 Q -60 10, 0 20 T 120 20 T 240 20 T 360 20 T 480 20 T 600 20 T 720 20 V 0 H -120 Z"
+          fill="rgba(255,255,255,0.14)"
+        />
+
+        {/* Back layer distant sandbar & muted plants for depth */}
+        <path d="M -10 290 C 120 272, 240 296, 368 276 C 454 264, 514 282, 570 268 L 570 345 L -10 345 Z" style={{ fill: 'var(--wa-sand-far)' }} opacity="0.52" />
+        <g opacity="0.55">
+          <AquaGrass x={48} y={306} height={116} width={11} color="var(--wa-plant-far)" swayClass="p3" delay="-1.2s" />
+          <AquaGrass x={198} y={308} height={82} width={9} color="var(--wa-plant-far)" swayClass="p2" delay="-2.8s" />
+          <AquaGrass x={350} y={300} height={106} width={10} color="var(--wa-plant-far)" swayClass="p1" delay="-0.9s" />
+          <AquaGrass x={476} y={292} height={134} width={12} color="var(--wa-plant-far)" swayClass="p3" delay="-3.4s" />
+          <AquaGrass x={528} y={288} height={122} width={11} color="var(--wa-plant-far)" swayClass="p2" delay="-1.8s" />
+        </g>
+
+        {/* Distant small swimming fish */}
+        <AquaFish y={108} scale={0.62} body="#91d3e6" fin="#c5edf7" stripe="#327c99" dir="ltr" swimClass="sw3" tailClass="t2" delay="-11s" opacity="0.72" />
+        <AquaFish y={122} scale={0.54} body="#a3dcee" fin="#d4f3fa" stripe="#3d8ca8" dir="ltr" swimClass="sw3" tailClass="t1" delay="-12.2s" opacity="0.65" />
+
+        {/* Main swimming realistic fish across open water lanes */}
+        <AquaFish y={142} scale={0.96} body="#f2894f" fin="#ffc28d" stripe="#c94c24" dir="rtl" swimClass="sw1" tailClass="t1" delay="-6.5s" />
+        <AquaFish y={214} scale={0.78} body="#f4be55" fin="#ffe6a1" stripe="#cc7a1f" dir="ltr" swimClass="sw2" tailClass="t2" delay="-14.5s" />
+        <AquaFish y={78} scale={0.72} body="#59bce0" fin="#a4e3f7" stripe="#1f668c" dir="rtl" swimClass="sw2" tailClass="t1" delay="-21s" opacity="0.88" />
+        <AquaFish y={248} scale={0.66} body="#eb7a7a" fin="#ffc2be" stripe="#b53f49" dir="ltr" swimClass="sw1" tailClass="t2" delay="-3.2s" opacity="0.9" />
+
+        {/* Foreground river sandbed & smooth pebbles */}
+        <path d="M -10 318 C 95 298, 224 326, 354 304 C 446 289, 510 306, 570 294 L 570 345 L -10 345 Z" fill={`url(#wa-sand-${uid})`} />
+        <ellipse cx="96" cy="316" rx="18" ry="6.5" style={{ fill: 'var(--wa-stone)' }} opacity="0.72" />
+        <ellipse cx="118" cy="321" rx="11" ry="4.5" style={{ fill: 'var(--wa-stone)' }} opacity="0.58" />
+        <ellipse cx="422" cy="314" rx="22" ry="7" style={{ fill: 'var(--wa-stone)' }} opacity="0.7" />
+        <ellipse cx="450" cy="320" rx="13" ry="5" style={{ fill: 'var(--wa-stone)' }} opacity="0.55" />
+        <ellipse cx="268" cy="323" rx="15" ry="4.8" style={{ fill: 'var(--wa-stone)' }} opacity="0.5" />
+
+        {/* Foreground swaying kelp & lush ribbon grass */}
+        <AquaKelp x={24} y={322} scale={1.12} stemColor="var(--wa-plant-stem)" leafColor="var(--wa-plant-near)" swayClass="p1" delay="-0.6s" />
+        <AquaGrass x={44} y={324} height={92} width={10} color="var(--wa-plant-mid)" swayClass="p2" delay="-2.1s" />
+        <AquaGrass x={62} y={322} height={70} width={8.5} color="var(--wa-plant-near)" swayClass="p3" delay="-1.0s" />
+        <AquaGrass x={338} y={318} height={76} width={8} color="var(--wa-plant-mid)" swayClass="p1" delay="-3.0s" opacity="0.82" />
+        <AquaKelp x={486} y={314} scale={1.22} stemColor="var(--wa-plant-stem)" leafColor="var(--wa-plant-near)" swayClass="p2" delay="-1.7s" />
+        <AquaGrass x={512} y={316} height={114} width={11} color="var(--wa-plant-mid)" swayClass="p1" delay="-0.4s" />
+        <AquaKelp x={542} y={312} scale={0.94} stemColor="var(--wa-plant-stem)" leafColor="var(--wa-plant-mid)" swayClass="p3" delay="-2.6s" />
+
+        {/* Rising micro-bubbles from plants */}
+        <g className="wa-bubbles">
+          {bubbles.map((b, idx) => (
+            <g key={idx} className="wa-bubble" style={{ animationDelay: b.d, animationDuration: b.t }}>
+              <circle cx={b.cx} cy={b.cy} r={b.r} fill="rgba(255,255,255,0.22)" stroke="rgba(255,255,255,0.68)" strokeWidth="0.8" />
+              <circle cx={b.cx - b.r * 0.3} cy={b.cy - b.r * 0.3} r={b.r * 0.28} fill="#ffffff" />
+            </g>
+          ))}
+        </g>
+      </svg>
+      <div className="wa-scrim" />
+    </div>
+  )
 }
 
 function WaterTrackerCard({ waterLogs = {}, waterGoalMl = 3000, today, onAdjustWater, onSetWater, onSaveWaterGoal }) {
@@ -562,6 +804,7 @@ function WaterTrackerCard({ waterLogs = {}, waterGoalMl = 3000, today, onAdjustW
   }
 
   return <section className={`card dash-water-card ${goalMet ? 'goal-met' : ''}`} aria-label="Daily water drinking record">
+    <WaterAquariumBackdrop goalMet={goalMet} />
     <div className="dash-water-head">
       <div>
         <div className="section-kicker dash-water-kicker"><Droplets size={12} /> WATER RECORD</div>
@@ -672,15 +915,364 @@ function WaterTrackerCard({ waterLogs = {}, waterGoalMl = 3000, today, onAdjustW
   </section>
 }
 
+function getHeroDayPeriod(date = new Date()) {
+  const h = date.getHours()
+  if (h >= 5 && h < 11) return 'morning'
+  if (h >= 11 && h < 17) return 'afternoon'
+  if (h >= 17 && h < 20) return 'evening'
+  return 'night'
+}
+
+const HERO_PERIOD_PALETTES = {
+  morning: {
+    sky: ['#6ea0cf', '#a8cbe0', '#eed4b4', '#fce7c4'],
+    sun: '#fff6d6',
+    sunCore: '#ffd98e',
+    glow: 'rgba(255, 224, 154, 0.72)',
+    cloud: '#fff7ee',
+    cloudShade: '#e8d0be',
+    hillFar: '#8aa5b8',
+    hillMid: '#5f877e',
+    hillNear: '#3b644e',
+    treeFar: '#4c756c',
+    treeMid: '#2d5742',
+    treeNear: '#1d402f',
+    treeRim: 'rgba(255, 226, 168, 0.34)',
+    bird: '#384654',
+    particle: '#fff3c4',
+    trunk: '#3b2f24',
+  },
+  afternoon: {
+    sky: ['#4b92cf', '#85c0e8', '#c6e3f0', '#e3efe4'],
+    sun: '#fffdf0',
+    sunCore: '#ffe89c',
+    glow: 'rgba(255, 244, 196, 0.7)',
+    cloud: '#ffffff',
+    cloudShade: '#d4e6f2',
+    hillFar: '#7fa8ad',
+    hillMid: '#558a6d',
+    hillNear: '#336746',
+    treeFar: '#45765c',
+    treeMid: '#2a5a3d',
+    treeNear: '#1a422b',
+    treeRim: 'rgba(232, 250, 210, 0.3)',
+    bird: '#2f4558',
+    particle: '#ffffff',
+    trunk: '#433528',
+  },
+  evening: {
+    sky: ['#23264c', '#5f3b64', '#b95a5a', '#f2a766'],
+    sun: '#fff0be',
+    sunCore: '#ff9652',
+    glow: 'rgba(255, 148, 86, 0.72)',
+    cloud: '#ffd8ba',
+    cloudShade: '#9e4c5e',
+    hillFar: '#66435e',
+    hillMid: '#432d48',
+    hillNear: '#221b30',
+    treeFar: '#39253e',
+    treeMid: '#20182b',
+    treeNear: '#110e1c',
+    treeRim: 'rgba(255, 166, 102, 0.42)',
+    bird: '#1d1424',
+    particle: '#ffd285',
+    trunk: '#18111c',
+  },
+  night: {
+    sky: ['#070f21', '#0e1d36', '#142d45', '#1b3b47'],
+    sun: '#f4f8ff',
+    sunCore: '#dce8f8',
+    glow: 'rgba(176, 216, 255, 0.38)',
+    cloud: '#354f6b',
+    cloudShade: '#192a40',
+    hillFar: '#162d42',
+    hillMid: '#102533',
+    hillNear: '#091822',
+    treeFar: '#122634',
+    treeMid: '#0b1b24',
+    treeNear: '#061117',
+    treeRim: 'rgba(170, 212, 255, 0.24)',
+    bird: '#060c14',
+    particle: '#d7f79b',
+    trunk: '#060e14',
+  },
+}
+
+const HERO_STARS = [
+  { x: 64, y: 34, r: 1.0, d: '0s', t: '3.2s' }, { x: 126, y: 66, r: 1.4, d: '0.8s', t: '4.1s' },
+  { x: 184, y: 26, r: 0.9, d: '1.5s', t: '3.6s' }, { x: 242, y: 58, r: 1.2, d: '0.3s', t: '2.9s' },
+  { x: 298, y: 32, r: 1.5, d: '1.9s', t: '4.5s' }, { x: 356, y: 74, r: 0.9, d: '0.6s', t: '3.4s' },
+  { x: 404, y: 22, r: 1.2, d: '1.2s', t: '3.8s' }, { x: 446, y: 64, r: 1.0, d: '2.1s', t: '2.7s' },
+  { x: 488, y: 36, r: 1.6, d: '0.4s', t: '4.2s' }, { x: 526, y: 88, r: 1.1, d: '1.4s', t: '3.3s' },
+  { x: 558, y: 28, r: 1.3, d: '0.9s', t: '3.9s' }, { x: 594, y: 112, r: 0.9, d: '1.8s', t: '2.8s' },
+  { x: 616, y: 42, r: 1.0, d: '0.2s', t: '3.5s' }, { x: 716, y: 34, r: 1.4, d: '1.1s', t: '4.0s' },
+  { x: 752, y: 68, r: 1.1, d: '0.5s', t: '3.1s' }, { x: 778, y: 118, r: 0.85, d: '2.3s', t: '3.7s' },
+  { x: 468, y: 114, r: 0.9, d: '1.7s', t: '4.4s' }, { x: 374, y: 118, r: 1.1, d: '0.7s', t: '3.0s' },
+  { x: 504, y: 146, r: 0.8, d: '1.3s', t: '3.6s' }, { x: 724, y: 138, r: 1.0, d: '2.0s', t: '3.9s' },
+  { x: 266, y: 104, r: 0.85, d: '0.1s', t: '4.3s' }, { x: 96, y: 108, r: 0.9, d: '1.6s', t: '3.2s' },
+]
+
+function HeroPine({ x, y, scale = 1, fill, rim, trunk, swayClass = 's1' }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <g className={`hn-tree ${swayClass}`}>
+        <rect x="-3" y="-22" width="6" height="26" rx="1.5" fill={trunk} />
+        <path
+          d="M 0 -98 C -6 -84, -14 -74, -22 -68 C -16 -67, -12 -68, -10 -69 C -18 -56, -26 -47, -33 -42 C -26 -41, -20 -42, -16 -44 C -26 -30, -35 -21, -42 -17 L 42 -17 C 35 -21, 26 -30, 16 -44 C 20 -42, 26 -41, 33 -42 C 26 -47, 18 -56, 10 -69 C 12 -68, 16 -67, 22 -68 C 14 -74, 6 -84, 0 -98 Z"
+          fill={fill}
+        />
+        <path
+          d="M 0 -98 C 6 -84, 14 -74, 22 -68 C 16 -67, 12 -68, 10 -69 C 18 -56, 26 -47, 33 -42 C 26 -41, 20 -42, 16 -44 C 26 -30, 35 -21, 42 -17 L 28 -17 C 20 -26, 12 -36, 6 -46 C 12 -45, 17 -45, 22 -46 C 14 -55, 7 -64, 2 -74 C 6 -72, 10 -72, 14 -72 C 8 -80, 3 -89, 0 -98 Z"
+          fill={rim}
+        />
+      </g>
+    </g>
+  )
+}
+
+function HeroCanopyTree({ x, y, scale = 1, fill, rim, trunk, swayClass = 's2' }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <g className={`hn-tree ${swayClass}`}>
+        <path d="M -5 4 C -4 -18, -3 -38, -2 -58 L 3 -58 C 4 -38, 5 -18, 6 4 Z" fill={trunk} />
+        <path d="M -1 -38 C -10 -46, -18 -51, -26 -54" stroke={trunk} strokeWidth="2.8" strokeLinecap="round" fill="none" />
+        <path d="M 2 -42 C 11 -50, 19 -56, 26 -58" stroke={trunk} strokeWidth="2.6" strokeLinecap="round" fill="none" />
+        <path
+          d="M -42 -62 C -46 -78, -32 -90, -18 -88 C -14 -105, 10 -112, 22 -96 C 39 -98, 50 -82, 42 -67 C 50 -52, 36 -38, 22 -42 C 12 -34, -8 -34, -18 -42 C -34 -38, -46 -49, -42 -62 Z"
+          fill={fill}
+        />
+        <path
+          d="M -14 -102 C 2 -110, 16 -104, 22 -94 C 36 -96, 46 -84, 41 -70 C 38 -82, 26 -88, 15 -84 C 10 -95, -2 -100, -14 -102 Z"
+          fill={rim}
+        />
+      </g>
+    </g>
+  )
+}
+
+function HeroCloud({ y, scale = 1, opacity = 0.85, fill, shade, glideClass = 'c1', delay = '0s' }) {
+  return (
+    <g className={`hn-cloud ${glideClass}`} style={{ animationDelay: delay }} opacity={opacity}>
+      <g transform={`translate(0 ${y}) scale(${scale})`}>
+        <path
+          d="M -64 16 C -64 4, -52 -4, -38 -2 C -30 -18, -8 -24, 10 -12 C 22 -24, 46 -20, 52 -4 C 66 -4, 76 6, 74 16 C 72 22, 62 24, 52 24 L -48 24 C -58 24, -64 21, -64 16 Z"
+          fill={fill}
+        />
+        <path
+          d="M -56 19 C -42 16, -24 20, -6 17 C 14 14, 34 19, 54 17 C 62 16, 68 17, 71 19 C 68 23, 60 24, 52 24 L -48 24 C -55 24, -60 22, -56 19 Z"
+          fill={shade}
+          opacity="0.52"
+        />
+      </g>
+    </g>
+  )
+}
+
+function HeroBird({ y, scale = 1, color, glideClass = 'b1', flapClass = 'f1', delay = '0s' }) {
+  return (
+    <g className={`hn-bird ${glideClass}`} style={{ animationDelay: delay }}>
+      <g transform={`translate(0 ${y}) scale(${scale})`}>
+        <g className={`hn-bird-wing ${flapClass}`} style={{ animationDelay: delay }}>
+          <path
+            d="M -14 2 C -9 -6, -3 -5, 0 0 C 3 -5, 9 -6, 14 2 C 8 -2, 3 -1, 0 2.5 C -3 -1, -8 -2, -14 2 Z"
+            fill={color}
+          />
+        </g>
+      </g>
+    </g>
+  )
+}
+
+function HeroNatureBackdrop({ period }) {
+  const uid = useId().replace(/:/g, '')
+  const p = HERO_PERIOD_PALETTES[period] || HERO_PERIOD_PALETTES.morning
+  const isNight = period === 'night'
+  const isEvening = period === 'evening'
+  const sunX = period === 'morning' ? 528 : period === 'afternoon' ? 526 : period === 'evening' ? 524 : 528
+  const sunY = period === 'morning' ? 168 : period === 'afternoon' ? 76 : period === 'evening' ? 174 : 78
+
+  return (
+    <div className={`hn-backdrop is-${period}`} aria-hidden="true">
+      <svg className="hn-svg" viewBox="0 0 800 340" preserveAspectRatio="xMidYMid slice" fill="none">
+        <defs>
+          <linearGradient id={`hn-sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={p.sky[0]} />
+            <stop offset="38%" stopColor={p.sky[1]} />
+            <stop offset="72%" stopColor={p.sky[2]} />
+            <stop offset="100%" stopColor={p.sky[3]} />
+          </linearGradient>
+          <radialGradient id={`hn-glow-${uid}`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={p.glow} stopOpacity="1" />
+            <stop offset="42%" stopColor={p.glow} stopOpacity="0.34" />
+            <stop offset="100%" stopColor={p.glow} stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`hn-ray-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fff4cf" stopOpacity={period === 'morning' ? '0.28' : '0.18'} />
+            <stop offset="100%" stopColor="#fff4cf" stopOpacity="0" />
+          </linearGradient>
+          <radialGradient id={`hn-moon-${uid}`} cx="38%" cy="34%" r="68%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="68%" stopColor="#e4edf8" />
+            <stop offset="100%" stopColor="#bccce3" />
+          </radialGradient>
+          <linearGradient id={`hn-shoot-${uid}`} x1="0" y1="0" x2="1" y2="0.33">
+            <stop offset="0%" stopColor="#dcecff" stopOpacity="0" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.92" />
+          </linearGradient>
+        </defs>
+
+        {/* Sky */}
+        <rect width="800" height="340" fill={`url(#hn-sky-${uid})`} />
+
+        {/* Stars + occasional shooting star at night */}
+        {isNight && (
+          <g className="hn-stars">
+            {HERO_STARS.map((s, idx) => (
+              <circle
+                key={idx}
+                className="hn-star"
+                cx={s.x}
+                cy={s.y}
+                r={s.r}
+                fill="#eef5ff"
+                style={{ animationDelay: s.d, animationDuration: s.t }}
+              />
+            ))}
+            <g className="hn-shooting-star">
+              <line x1="0" y1="0" x2="68" y2="22" stroke={`url(#hn-shoot-${uid})`} strokeWidth="1.6" strokeLinecap="round" />
+              <circle cx="68" cy="22" r="2" fill="#fff" />
+            </g>
+          </g>
+        )}
+
+        {/* Celestial Glow & Rays */}
+        <circle className="hn-celestial-glow" cx={sunX} cy={sunY} r={isNight ? 96 : 136} fill={`url(#hn-glow-${uid})`} />
+        {(period === 'morning' || period === 'afternoon') && (
+          <g className="hn-rays" opacity="0.88">
+            <polygon points={`${sunX - 10},${sunY} ${sunX + 26},${sunY} ${sunX - 240},340 ${sunX - 310},340`} fill={`url(#hn-ray-${uid})`} />
+            <polygon points={`${sunX + 4},${sunY} ${sunX + 34},${sunY} ${sunX - 60},340 ${sunX - 135},340`} fill={`url(#hn-ray-${uid})`} />
+            <polygon points={`${sunX + 18},${sunY} ${sunX + 42},${sunY} ${sunX + 130},340 ${sunX + 55},340`} fill={`url(#hn-ray-${uid})`} />
+          </g>
+        )}
+
+        {/* Sun or Moon (positioned cleanly in open sky between headline and Monthly rate ring) */}
+        {isNight ? (
+          <g transform={`translate(${sunX} ${sunY})`}>
+            <circle r="24" fill={`url(#hn-moon-${uid})`} />
+            <circle cx="-7" cy="-5" r="4.5" fill="rgba(148, 168, 198, 0.28)" />
+            <circle cx="6" cy="8" r="5.5" fill="rgba(148, 168, 198, 0.22)" />
+            <circle cx="9" cy="-7" r="2.6" fill="rgba(148, 168, 198, 0.24)" />
+          </g>
+        ) : (
+          <g transform={`translate(${sunX} ${sunY})`}>
+            <circle r={isEvening ? 35 : 27} fill={p.sunCore} opacity="0.52" />
+            <circle r={isEvening ? 28 : 21} fill={p.sun} />
+          </g>
+        )}
+
+        {/* Soft layered drifting clouds framed across upper open sky */}
+        <HeroCloud y={74} scale={0.78} opacity={isNight ? 0.34 : 0.78} fill={p.cloud} shade={p.cloudShade} glideClass="c1" delay="-38s" />
+        <HeroCloud y={126} scale={0.62} opacity={isNight ? 0.28 : 0.66} fill={p.cloud} shade={p.cloudShade} glideClass="c2" delay="-58s" />
+        <HeroCloud y={46} scale={0.86} opacity={isNight ? 0.24 : 0.74} fill={p.cloud} shade={p.cloudShade} glideClass="c3" delay="-22s" />
+
+        {/* Flying birds clearly visible gliding across the open sky pocket */}
+        {isNight ? (
+          <>
+            <HeroBird y={108} scale={1.08} color="#060c14" glideClass="b2" flapClass="f2" delay="-18s" />
+            <HeroBird y={132} scale={0.86} color="#0a1626" glideClass="b3" flapClass="f1" delay="-27s" />
+          </>
+        ) : (
+          <>
+            <HeroBird y={92} scale={1.16} color={p.bird} glideClass="b1" flapClass="f1" delay="-10.8s" />
+            <HeroBird y={108} scale={0.96} color={p.bird} glideClass="b1" flapClass="f2" delay="-11.7s" />
+            <HeroBird y={78} scale={0.88} color={p.bird} glideClass="b2" flapClass="f1" delay="-20.5s" />
+            <HeroBird y={122} scale={1.02} color={p.bird} glideClass="b2" flapClass="f2" delay="-22.2s" />
+            <HeroBird y={66} scale={0.72} color={p.bird} glideClass="b3" flapClass="f2" delay="-26.5s" />
+            <HeroBird y={136} scale={0.82} color={p.bird} glideClass="b3" flapClass="f1" delay="-31s" />
+          </>
+        )}
+
+        {/* Distant misty ridge (lifted slightly so hills read cleanly behind mid-canvas) */}
+        <path
+          d="M -20 220 C 95 196, 200 212, 310 192 C 420 172, 512 204, 618 184 C 700 169, 756 184, 820 172 L 820 340 L -20 340 Z"
+          fill={p.hillFar}
+          opacity={isNight ? 0.88 : 0.8}
+        />
+
+        {/* Midground distant pines */}
+        <g opacity={isNight ? 0.92 : 0.86}>
+          <HeroPine x={464} y={224} scale={0.5} fill={p.treeFar} rim={p.treeRim} trunk={p.trunk} swayClass="s3" />
+          <HeroPine x={498} y={226} scale={0.62} fill={p.treeFar} rim={p.treeRim} trunk={p.trunk} swayClass="s2" />
+          <HeroPine x={556} y={222} scale={0.48} fill={p.treeFar} rim={p.treeRim} trunk={p.trunk} swayClass="s1" />
+          <HeroPine x={604} y={220} scale={0.58} fill={p.treeFar} rim={p.treeRim} trunk={p.trunk} swayClass="s3" />
+          <HeroPine x={754} y={214} scale={0.66} fill={p.treeFar} rim={p.treeRim} trunk={p.trunk} swayClass="s2" />
+        </g>
+
+        {/* Midground rolling hill */}
+        <path
+          d="M -20 264 C 110 238, 240 264, 372 242 C 482 222, 578 248, 682 224 C 742 212, 782 222, 820 212 L 820 340 L -20 340 Z"
+          fill={p.hillMid}
+        />
+
+        {/* Midground hero pines + leafy oak canopy framed cleanly right across the open zone */}
+        <HeroPine x={446} y={266} scale={0.86} fill={p.treeMid} rim={p.treeRim} trunk={p.trunk} swayClass="s2" />
+        <HeroPine x={582} y={268} scale={0.94} fill={p.treeMid} rim={p.treeRim} trunk={p.trunk} swayClass="s1" />
+        <HeroCanopyTree x={636} y={266} scale={0.96} fill={p.treeMid} rim={p.treeRim} trunk={p.trunk} swayClass="s2" />
+        <HeroPine x={772} y={268} scale={1.08} fill={p.treeMid} rim={p.treeRim} trunk={p.trunk} swayClass="s3" />
+
+        {/* Near foreground ridge */}
+        <path
+          d="M -20 314 C 120 292, 285 316, 435 298 C 575 282, 690 286, 820 268 L 820 345 L -20 345 Z"
+          fill={p.hillNear}
+        />
+
+        {/* Foreground framing silhouettes */}
+        <HeroPine x={26} y={340} scale={0.68} fill={p.treeNear} rim={p.treeRim} trunk={p.trunk} swayClass="s3" />
+        <HeroPine x={72} y={344} scale={0.5} fill={p.treeNear} rim={p.treeRim} trunk={p.trunk} swayClass="s1" />
+        <HeroPine x={788} y={338} scale={1.16} fill={p.treeNear} rim={p.treeRim} trunk={p.trunk} swayClass="s1" />
+        <HeroPine x={734} y={340} scale={0.84} fill={p.treeNear} rim={p.treeRim} trunk={p.trunk} swayClass="s2" />
+
+        {/* Atmospheric particles / fireflies */}
+        <g className={isNight ? 'hn-fireflies' : 'hn-motes'}>
+          <circle className="hn-mote m1" cx="468" cy="196" r={isNight ? 2.5 : 1.7} fill={p.particle} />
+          <circle className="hn-mote m2" cx="556" cy="204" r={isNight ? 2.2 : 1.5} fill={p.particle} />
+          <circle className="hn-mote m3" cx="614" cy="184" r={isNight ? 2.8 : 1.8} fill={p.particle} />
+          <circle className="hn-mote m4" cx="732" cy="208" r={isNight ? 2.1 : 1.5} fill={p.particle} />
+          <circle className="hn-mote m5" cx="424" cy="212" r={isNight ? 2.2 : 1.4} fill={p.particle} />
+          <circle className="hn-mote m6" cx="592" cy="176" r={isNight ? 1.8 : 1.3} fill={p.particle} />
+          <circle className="hn-mote m7" cx="764" cy="192" r={isNight ? 2.3 : 1.6} fill={p.particle} />
+          {isNight && (
+            <>
+              <circle className="hn-mote m8" cx="44" cy="296" r="2.2" fill={p.particle} />
+              <circle className="hn-mote m9" cx="118" cy="308" r="1.9" fill={p.particle} />
+            </>
+          )}
+        </g>
+      </svg>
+      <div className="hn-scrim" />
+    </div>
+  )
+}
+
 function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReorderHabits, goals, goalHandlers, onAddHabit, onAdjustWater, onSetWater, onSaveWaterGoal, setView }) {
+  const [heroPeriod, setHeroPeriod] = useState(() => getHeroDayPeriod())
+  useEffect(() => {
+    const syncPeriod = () => setHeroPeriod(getHeroDayPeriod())
+    const id = window.setInterval(syncPeriod, 60000)
+    window.addEventListener('focus', syncPeriod)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('focus', syncPeriod)
+    }
+  }, [])
+  const PeriodIcon = heroPeriod === 'morning' ? Sunrise : heroPeriod === 'afternoon' ? Sun : heroPeriod === 'evening' ? Sunset : Moon
   const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
   const todayDay = today.getFullYear() === 2027 && today.getMonth() === month ? today.getDate() : null
   const activeHabits = data.habits.filter((h) => h.active)
   const todayDone = (data.records[todayKey] || []).filter((id) => activeHabits.some((h) => h.id === id)).length
   const todayTarget = activeHabits.length
   const todayPct = todayTarget ? percent(todayDone, todayTarget) : 0
-  const hour = today.getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const greeting = heroPeriod === 'morning' ? 'Good morning' : heroPeriod === 'afternoon' ? 'Good afternoon' : heroPeriod === 'evening' ? 'Good evening' : 'Good night'
   const firstName = (data.settings?.displayName || 'Friend').trim().split(/\s+/)[0]
   const waterGoalMl = Number(data.settings?.waterGoalMl) || 3000
   const waterLogs = data.waterLogs || {}
@@ -693,11 +1285,11 @@ function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReord
   return <div className="dash-bento-page">
     {/* Row 1: Redesigned Greeting Bento Hero + Live Water Drinking Record */}
     <section className="dash-top-bento" aria-label="Dashboard overview and water tracker">
-      <div className="dash-hero-card">
-        <div className="dash-hero-glow" aria-hidden="true" />
+      <div className={`dash-hero-card is-period-${heroPeriod}`}>
+        <HeroNatureBackdrop period={heroPeriod} />
         <div className="dash-hero-top">
           <span className="dash-hero-eyebrow"><span className="eyebrow-line" /> {MONTHS[month].toUpperCase()} · 2027</span>
-          <span className="dash-hero-greet">{greeting}, {firstName}</span>
+          <span className="dash-hero-greet"><PeriodIcon size={12} /> {greeting}, {firstName}</span>
         </div>
 
         <div className="dash-hero-mid">

@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpDown, ArrowUpRight,
-  Banknote, Calendar, Check, CheckCircle2, CreditCard,
-  IndianRupee, Pencil, PiggyBank, Plus, Search, ShieldAlert,
+  Banknote, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, CreditCard,
+  HandCoins, IndianRupee, Pencil, PiggyBank, Plus, Search, ShieldAlert,
   Smartphone, Sparkles, Target, Trash2, TrendingUp, Wallet, X,
 } from 'lucide-react'
 import {
@@ -230,6 +230,108 @@ function weekRangeKeys(today) {
 function categoryColor(name) {
   const idx = MONEY_EXPENSE_CATEGORIES.indexOf(name)
   return CATEGORY_COLORS[idx >= 0 ? idx % CATEGORY_COLORS.length : 0]
+}
+
+function formatCompactINR(v) {
+  const num = Number(v) || 0
+  if (num === 0) return '₹0'
+  if (num >= 100000) return `₹${(num / 100000).toFixed(num % 100000 === 0 ? 0 : 1)}L`
+  if (num >= 1000) return `₹${(num / 1000).toFixed(num % 1000 === 0 ? 0 : 1)}k`
+  return `₹${Math.round(num)}`
+}
+
+function computeMoneyScale(data, keys = ['received', 'spent']) {
+  const rawMax = data.reduce((m, row) => Math.max(m, ...keys.map((k) => Number(row[k]) || 0)), 0)
+  if (rawMax <= 0) return { max: 0, ticks: [0], hasData: false }
+  const roughStep = rawMax / 4
+  const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)))
+  const norm = roughStep / magnitude
+  const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10
+  const step = niceNorm * magnitude
+  const max = Math.ceil(rawMax / step) * step
+  const ticks = []
+  for (let v = 0; v <= max + 0.001; v += step) ticks.push(Math.round(v))
+  return { max, ticks, hasData: true }
+}
+
+function ReceivedSpentChart({ data, range, incomeColor, spendColor, gridColor, tickColor, theme }) {
+  const uidPrefix = useId().replace(/:/g, '')
+  const inGradId = `rvs-in-${uidPrefix}`
+  const outGradId = `rvs-out-${uidPrefix}`
+  const totalReceived = data.reduce((s, d) => s + (Number(d.received) || 0), 0)
+  const totalSpent = data.reduce((s, d) => s + (Number(d.spent) || 0), 0)
+  const net = totalReceived - totalSpent
+  const scale = computeMoneyScale(data, ['received', 'spent'])
+  const cursorFill = theme === 'spiderman' ? 'rgba(42, 107, 242, 0.14)' : theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(52, 120, 88, 0.07)'
+  const inTop = theme === 'spiderman' ? '#5aa3ff' : theme === 'dark' ? '#7bc596' : '#2f8a5e'
+  const outTop = theme === 'spiderman' ? '#ff5559' : theme === 'dark' ? '#e6ad7c' : '#db896e'
+
+  return <div className="rvs-wrap">
+    <div className="rvs-summary" aria-label="Cashflow summary">
+      <span className="rvs-pill">
+        <i style={{ background: incomeColor }} />
+        <small>Received</small>
+        <b>{formatINR(totalReceived)}</b>
+      </span>
+      <span className="rvs-pill">
+        <i style={{ background: spendColor }} />
+        <small>Spent</small>
+        <b>{formatINR(totalSpent)}</b>
+      </span>
+      <span className={`rvs-net ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}`}>
+        Net {net > 0 ? '+' : net < 0 ? '−' : ''}{formatINR(Math.abs(net))}
+      </span>
+    </div>
+
+    {!scale.hasData ? (
+      <div className="empty-state money-chart-empty rvs-empty">
+        <TrendingUp size={20} />
+        <b>No activity in this period yet</b>
+        <span>Add money received or an expense to see your cashflow bars here.</span>
+      </div>
+    ) : (
+      <div className={`money-chart-area rvs-chart-scroll ${range === 'yearly' ? 'is-yearly' : ''}`}>
+        <div className="rvs-chart-inner">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} barGap={range === 'yearly' ? 3 : 6} barCategoryGap={range === 'yearly' ? '26%' : '28%'} margin={{ top: 14, right: 10, left: 0, bottom: 2 }}>
+              <defs>
+                <linearGradient id={inGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={inTop} />
+                  <stop offset="100%" stopColor={incomeColor} />
+                </linearGradient>
+                <linearGradient id={outGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={outTop} />
+                  <stop offset="100%" stopColor={spendColor} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke={gridColor} strokeDasharray="3 5" />
+              <XAxis
+                dataKey="name"
+                interval={0}
+                tickLine={false}
+                axisLine={{ stroke: gridColor }}
+                tick={{ fill: tickColor, fontSize: 10, fontWeight: 500 }}
+                dy={5}
+              />
+              <YAxis
+                width={48}
+                domain={[0, scale.max]}
+                ticks={scale.ticks}
+                allowDecimals={false}
+                tickLine={false}
+                axisLine={false}
+                tick={{ fill: tickColor, fontSize: 9.5 }}
+                tickFormatter={formatCompactINR}
+              />
+              <Tooltip content={<MoneyChartTooltip />} cursor={{ fill: cursorFill, radius: 6 }} />
+              <Bar dataKey="received" name="Received" fill={`url(#${inGradId})`} radius={[6, 6, 0, 0]} maxBarSize={range === 'yearly' ? 14 : 26} />
+              <Bar dataKey="spent" name="Spent" fill={`url(#${outGradId})`} radius={[6, 6, 0, 0]} maxBarSize={range === 'yearly' ? 14 : 26} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+    )}
+  </div>
 }
 
 function MoneyChartTooltip({ active, payload, label }) {
@@ -484,10 +586,200 @@ function AddSavingsModal({ goal, today, onClose, onAddAmount, ModalShell, uid })
   </ModalShell>
 }
 
+function LoanModal({ initialDirection = 'lent', loan, knownPeople = [], today, onClose, onSave, ModalShell, uid }) {
+  const defaultDate = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
+  const [direction, setDirection] = useState(loan?.direction || initialDirection)
+  const [person, setPerson] = useState(loan?.person || '')
+  const [amount, setAmount] = useState(loan?.amount ? String(loan.amount) : '')
+  const [date, setDate] = useState(loan?.date || defaultDate)
+  const [dueDate, setDueDate] = useState(loan?.dueDate || '')
+  const [paymentMethod, setPaymentMethod] = useState(loan?.paymentMethod || 'UPI')
+  const [note, setNote] = useState(loan?.note || '')
+  const [error, setError] = useState('')
+  const datalistId = `loan-people-${uid()}`
+
+  const submit = (event) => {
+    event.preventDefault()
+    const cleanPerson = person.trim()
+    const num = Math.round(Number(amount) * 100) / 100
+    if (!cleanPerson) {
+      setError('Please enter your friend or person’s name.')
+      return
+    }
+    if (!Number.isFinite(num) || num <= 0) {
+      setError('Please enter an amount greater than ₹0.')
+      return
+    }
+    if (!date) {
+      setError('Please choose a date.')
+      return
+    }
+    const existingRepayments = loan?.repayments || []
+    const repaidSoFar = Math.min(num, loan?.paidAmount || 0)
+    const isSettled = loan?.settled && num <= (loan?.amount || 0) ? true : repaidSoFar >= num - 0.005
+    onSave({
+      id: loan?.id || uid(),
+      direction,
+      person: cleanPerson.slice(0, 80),
+      amount: num,
+      paidAmount: isSettled ? num : repaidSoFar,
+      date,
+      dueDate: dueDate || '',
+      paymentMethod,
+      note: note.trim().slice(0, 160),
+      repayments: existingRepayments,
+      settled: isSettled,
+    })
+  }
+
+  return <ModalShell onClose={onClose}>
+    <form className="modal-content money-modal" onSubmit={submit}>
+      <div className="modal-header">
+        <div>
+          <span className="section-kicker"><HandCoins size={11} /> {direction === 'lent' ? 'MONEY GIVEN / LENT' : 'MONEY BORROWED'}</span>
+          <h2>{loan ? 'Edit loan record' : direction === 'lent' ? 'Lent money to a friend' : 'Borrowed money from someone'}</h2>
+        </div>
+        <button type="button" className="modal-close" aria-label="Close modal" onClick={onClose}><X size={17} /></button>
+      </div>
+
+      <div className="money-type-toggle" role="tablist" aria-label="Loan type">
+        <button type="button" role="tab" aria-selected={direction === 'lent'} className={direction === 'lent' ? 'selected lent' : ''} onClick={() => { setDirection('lent'); setError('') }}>
+          <ArrowUpRight size={14} /> Gave / Lent
+        </button>
+        <button type="button" role="tab" aria-selected={direction === 'borrowed'} className={direction === 'borrowed' ? 'selected borrowed' : ''} onClick={() => { setDirection('borrowed'); setError('') }}>
+          <ArrowDownRight size={14} /> Borrowed
+        </button>
+      </div>
+
+      <div className="form-two">
+        <label className="form-label">{direction === 'lent' ? 'Friend / Person name' : 'Borrowed from'}
+          <input type="text" list={datalistId} maxLength={80} value={person} onChange={(e) => { setPerson(e.target.value); setError('') }} placeholder="Enter name" required autoFocus />
+          <datalist id={datalistId}>
+            {knownPeople.map((name) => <option key={name} value={name} />)}
+          </datalist>
+        </label>
+        <label className="form-label">Amount (₹)
+          <input type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => { setAmount(e.target.value); setError('') }} placeholder="e.g. 1000" required />
+        </label>
+      </div>
+
+      <div className="form-two">
+        <label className="form-label">Date
+          <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setError('') }} required />
+        </label>
+        <label className="form-label">Return date <span className="optional">OPTIONAL</span>
+          <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        </label>
+      </div>
+
+      <div className="form-two">
+        <label className="form-label">Payment method
+          <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+            {MONEY_PAYMENT_METHODS.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="form-label">Note <span className="optional">OPTIONAL</span>
+          <input type="text" maxLength={160} value={note} onChange={(e) => setNote(e.target.value)} placeholder={direction === 'lent' ? 'e.g. Hostel mess split' : 'e.g. Exam fee help'} />
+        </label>
+      </div>
+
+      {error && <div className="sleep-form-error" role="alert">{error}</div>}
+
+      <div className="modal-actions">
+        <button type="button" className="button-quiet" onClick={onClose}>Cancel</button>
+        <button type="submit" className="button-primary">{loan ? 'Save changes' : direction === 'lent' ? 'Record money lent' : 'Record borrowed'} <Check size={14} /></button>
+      </div>
+    </form>
+  </ModalShell>
+}
+
+function RepayLoanModal({ loan, today, onClose, onAddRepayment, ModalShell, uid }) {
+  const defaultDate = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
+  const remaining = Math.max(0, Math.round(((Number(loan.amount) || 0) - (Number(loan.paidAmount) || 0)) * 100) / 100)
+  const [amount, setAmount] = useState(remaining ? String(remaining) : '')
+  const [date, setDate] = useState(defaultDate)
+  const [paymentMethod, setPaymentMethod] = useState(loan.paymentMethod || 'UPI')
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const half = Math.round((remaining / 2) * 100) / 100
+
+  const submit = (event) => {
+    event.preventDefault()
+    const num = Math.round(Number(amount) * 100) / 100
+    if (!Number.isFinite(num) || num <= 0) {
+      setError('Enter a repayment amount greater than ₹0.')
+      return
+    }
+    if (num > remaining + 0.01) {
+      setError(`Amount exceeds remaining balance (${formatINR(remaining, { showDecimals: true })}).`)
+      return
+    }
+    onAddRepayment(loan.id, {
+      id: uid(),
+      amount: Math.min(remaining, num),
+      date: date || defaultDate,
+      paymentMethod,
+      note: note.trim().slice(0, 120),
+    })
+  }
+
+  return <ModalShell onClose={onClose}>
+    <form className="modal-content money-modal" onSubmit={submit}>
+      <div className="modal-header">
+        <div>
+          <span className="section-kicker"><HandCoins size={11} /> {loan.direction === 'lent' ? 'RECEIVED BACK' : 'REPAID LOAN'}</span>
+          <h2>{loan.direction === 'lent' ? `Payment from ${loan.person}` : `Repay ${loan.person}`}</h2>
+        </div>
+        <button type="button" className="modal-close" aria-label="Close modal" onClick={onClose}><X size={17} /></button>
+      </div>
+
+      <p className="loan-repay-meta">
+        Remaining balance: <b>{formatINR(remaining, { showDecimals: true })}</b> of {formatINR(loan.amount, { showDecimals: true })}
+      </p>
+
+      <div className="money-quick-chips">
+        {[100, 500].filter((v) => v < remaining).map((v) => (
+          <button key={v} type="button" onClick={() => { setAmount(String(v)); setError('') }}>{formatINR(v)}</button>
+        ))}
+        {half > 0 && half < remaining && <button type="button" onClick={() => { setAmount(String(half)); setError('') }}>Half ({formatINR(half, { showDecimals: true })})</button>}
+        <button type="button" className="full-chip" onClick={() => { setAmount(String(remaining)); setError('') }}>Full ({formatINR(remaining, { showDecimals: true })})</button>
+      </div>
+
+      <div className="form-two">
+        <label className="form-label">Repayment amount (₹)
+          <input type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => { setAmount(e.target.value); setError('') }} placeholder={String(remaining)} required autoFocus />
+        </label>
+        <label className="form-label">Date
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </label>
+      </div>
+
+      <div className="form-two">
+        <label className="form-label">Payment method
+          <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+            {MONEY_PAYMENT_METHODS.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="form-label">Note <span className="optional">OPTIONAL</span>
+          <input type="text" maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. GPay return" />
+        </label>
+      </div>
+
+      {error && <div className="sleep-form-error" role="alert">{error}</div>}
+
+      <div className="modal-actions">
+        <button type="button" className="button-quiet" onClick={onClose}>Cancel</button>
+        <button type="submit" className="button-primary">Save repayment <Check size={14} /></button>
+      </div>
+    </form>
+  </ModalShell>
+}
+
 export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShell, uid, today, theme }) {
   const safeMoney = money || defaultMoney
   const transactions = safeMoney.transactions || []
   const savingsGoals = safeMoney.savingsGoals || []
+  const loans = safeMoney.loans || []
   const budgets = safeMoney.budgets || { monthlyLimit: 0, weeklyLimit: 0, categories: {} }
 
   const [activeTab, setActiveTab] = useState('overview')
@@ -498,6 +790,10 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
   const [txModal, setTxModal] = useState(null) // { mode: 'add'|'edit', type, transaction }
   const [goalModal, setGoalModal] = useState(null) // { goal }
   const [depositGoal, setDepositGoal] = useState(null)
+  const [loanModal, setLoanModal] = useState(null) // { direction, loan }
+  const [repayLoan, setRepayLoan] = useState(null)
+  const [loanFilter, setLoanFilter] = useState('all')
+  const [loanSearch, setLoanSearch] = useState('')
 
   // Transaction history filters
   const [searchQuery, setSearchQuery] = useState('')
@@ -573,7 +869,29 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
 
     const totalSavings = savingsGoals.reduce((sum, g) => sum + (Number(g.savedAmount) || 0), 0)
     const totalSavingsTarget = savingsGoals.reduce((sum, g) => sum + (Number(g.targetAmount) || 0), 0)
-    const availableBalance = totalReceived - totalSpent - totalSavings
+    let outstandingLent = 0
+    let outstandingBorrowed = 0
+    let activeLoansCount = 0
+    let settledLoansCount = 0
+    const lentPeople = new Set()
+    const borrowedPeople = new Set()
+    loans.forEach((loan) => {
+      const rem = loan.settled ? 0 : Math.max(0, (Number(loan.amount) || 0) - (Number(loan.paidAmount) || 0))
+      if (rem > 0.004) {
+        activeLoansCount += 1
+        if (loan.direction === 'lent') {
+          outstandingLent += rem
+          lentPeople.add(loan.person.toLowerCase())
+        } else {
+          outstandingBorrowed += rem
+          borrowedPeople.add(loan.person.toLowerCase())
+        }
+      } else {
+        settledLoansCount += 1
+      }
+    })
+    const netLoans = outstandingLent - outstandingBorrowed
+    const availableBalance = totalReceived - totalSpent - totalSavings + outstandingBorrowed - outstandingLent
     const monthlyLimit = Number(budgets.monthlyLimit) || 0
     const weeklyLimit = Number(budgets.weeklyLimit) || 0
     const remainingMonthly = monthlyLimit > 0 ? monthlyLimit - monthSpent : 0
@@ -585,12 +903,14 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
 
     return {
       totalReceived, totalSpent, totalSavings, totalSavingsTarget,
+      outstandingLent, outstandingBorrowed, netLoans, activeLoansCount, settledLoansCount,
+      lentPeopleCount: lentPeople.size, borrowedPeopleCount: borrowedPeople.size,
       availableBalance, monthSpent, monthReceived, weekSpent, todaySpent,
       incomeCount, expenseCount, monthlyLimit, weeklyLimit,
       remainingMonthly, monthlyUsedPct, weeklyUsedPct,
       byExpenseCategory, byMonthCategory, byPayment, topSource, topCategory,
     }
-  }, [transactions, savingsGoals, budgets.monthlyLimit, budgets.weeklyLimit, monthInfo.prefix, weekInfo.startKey, weekInfo.endKey, todayKey])
+  }, [transactions, savingsGoals, loans, budgets.monthlyLimit, budgets.weeklyLimit, monthInfo.prefix, weekInfo.startKey, weekInfo.endKey, todayKey])
 
   // Handlers
   const handleSaveTx = (record) => {
@@ -655,6 +975,94 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
     setDepositGoal(null)
     showNotice(`Saved ${formatINR(entry.amount)} toward your goal!`)
   }
+
+  const handleSaveLoan = (record) => {
+    let isEdit = false
+    updateMoney((current) => {
+      const list = current.loans || []
+      isEdit = list.some((item) => item.id === record.id)
+      return {
+        ...current,
+        loans: isEdit ? list.map((item) => (item.id === record.id ? record : item)) : [record, ...list],
+      }
+    })
+    setLoanModal(null)
+    showNotice(
+      isEdit
+        ? `Updated loan with ${record.person}.`
+        : record.direction === 'lent'
+          ? `Recorded ${formatINR(record.amount)} lent to ${record.person}.`
+          : `Recorded ${formatINR(record.amount)} borrowed from ${record.person}.`,
+    )
+  }
+
+  const handleDeleteLoan = (record) => {
+    if (!window.confirm(`Delete ${record.direction === 'lent' ? 'money lent to' : 'money borrowed from'} ${record.person} (${formatINR(record.amount)})?`)) return
+    updateMoney((current) => ({
+      ...current,
+      loans: (current.loans || []).filter((item) => item.id !== record.id),
+    }))
+    showNotice(`Removed loan record for ${record.person}.`)
+  }
+
+  const handleAddRepayment = (loanId, entry) => {
+    let personName = ''
+    let settledNow = false
+    updateMoney((current) => ({
+      ...current,
+      loans: (current.loans || []).map((loan) => {
+        if (loan.id !== loanId) return loan
+        personName = loan.person
+        const nextPaid = Math.min(loan.amount, Math.round(((Number(loan.paidAmount) || 0) + entry.amount) * 100) / 100)
+        settledNow = nextPaid >= loan.amount - 0.005
+        return {
+          ...loan,
+          paidAmount: settledNow ? loan.amount : nextPaid,
+          settled: settledNow,
+          repayments: [...(loan.repayments || []), entry],
+        }
+      }),
+    }))
+    setRepayLoan(null)
+    showNotice(settledNow ? `All settled with ${personName}!` : `Recorded repayment of ${formatINR(entry.amount)} with ${personName}.`)
+  }
+
+  const handleMarkLoanSettled = (loan) => {
+    const remaining = Math.max(0, Math.round(((Number(loan.amount) || 0) - (Number(loan.paidAmount) || 0)) * 100) / 100)
+    if (remaining <= 0) return
+    if (!window.confirm(`Mark ${formatINR(remaining)} with ${loan.person} as fully settled?`)) return
+    const todayStr = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
+    handleAddRepayment(loan.id, {
+      id: uid(),
+      amount: remaining,
+      date: todayStr,
+      paymentMethod: loan.paymentMethod || 'UPI',
+      note: 'Marked settled',
+    })
+  }
+
+  const knownPeople = useMemo(
+    () => [...new Set(loans.map((l) => l.person).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [loans],
+  )
+
+  const filteredLoans = useMemo(() => {
+    const q = loanSearch.trim().toLowerCase()
+    const list = loans.filter((loan) => {
+      if (loanFilter === 'lent' && (loan.direction !== 'lent' || loan.settled)) return false
+      if (loanFilter === 'borrowed' && (loan.direction !== 'borrowed' || loan.settled)) return false
+      if (loanFilter === 'settled' && !loan.settled) return false
+      if (q) {
+        const hay = `${loan.person} ${loan.note} ${loan.paymentMethod} ${loan.date}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    return [...list].sort((a, b) => {
+      if (a.settled !== b.settled) return a.settled ? 1 : -1
+      return b.date.localeCompare(a.date) || b.id.localeCompare(a.id)
+    })
+  }, [loans, loanFilter, loanSearch])
 
   const saveMainBudgets = (event) => {
     event.preventDefault()
@@ -869,6 +1277,8 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
           </div>
           <p className="money-hero-sub">
             After {formatINR(stats.totalSpent)} spent &amp; {formatINR(stats.totalSavings)} saved
+            {stats.outstandingLent > 0 ? ` · ${formatINR(stats.outstandingLent)} lent` : ''}
+            {stats.outstandingBorrowed > 0 ? ` · ${formatINR(stats.outstandingBorrowed)} borrowed` : ''}
           </p>
           <div className="money-hero-actions">
             <button type="button" className="money-btn-light" onClick={() => setTxModal({ type: 'income' })}>
@@ -876,6 +1286,9 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
             </button>
             <button type="button" className="money-btn-ghost" onClick={() => setTxModal({ type: 'expense' })}>
               <ArrowUpRight size={14} /> Add Expense
+            </button>
+            <button type="button" className="money-btn-ghost" onClick={() => setLoanModal({ direction: 'lent' })}>
+              <HandCoins size={14} /> Loan
             </button>
           </div>
         </div>
@@ -952,12 +1365,14 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
       {[
         { id: 'overview', label: 'Overview', icon: TrendingUp },
         { id: 'transactions', label: 'Transactions', icon: ArrowUpDown },
+        { id: 'loans', label: 'Loans', icon: HandCoins, badge: stats.activeLoansCount },
         { id: 'savings', label: 'Savings', icon: PiggyBank },
         { id: 'budget', label: 'Budget', icon: Target },
         { id: 'analytics', label: 'Analytics', icon: IndianRupee },
-      ].map(({ id, label, icon: Icon }) => (
+      ].map(({ id, label, icon: Icon, badge }) => (
         <button key={id} type="button" role="tab" aria-selected={activeTab === id} className={activeTab === id ? 'selected' : ''} onClick={() => setActiveTab(id)}>
           <Icon size={13} /> <span>{label}</span>
+          {badge > 0 && <b className="money-tab-badge">{badge}</b>}
         </button>
       ))}
     </div>
@@ -978,18 +1393,15 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
             ))}
           </div>
         </div>
-        <div className="chart-area money-chart-area">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={analyticsData.trend} margin={{ top: 10, right: 6, left: -12, bottom: 2 }}>
-              <CartesianGrid vertical={false} stroke={chartGridColor} strokeDasharray="3 5" />
-              <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: chartTickColor, fontSize: 9.5 }} />
-              <YAxis tickLine={false} axisLine={false} tick={{ fill: chartTickColor, fontSize: 9 }} tickFormatter={(v) => v >= 1000 ? `₹${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : `₹${v}`} />
-              <Tooltip content={<MoneyChartTooltip />} />
-              <Bar dataKey="received" name="Received" fill={incomeBarColor} radius={[5, 5, 2, 2]} maxBarSize={22} />
-              <Bar dataKey="spent" name="Spent" fill={spendBarColor} radius={[5, 5, 2, 2]} maxBarSize={22} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        <ReceivedSpentChart
+          data={analyticsData.trend}
+          range={analyticsRange}
+          incomeColor={incomeBarColor}
+          spendColor={spendBarColor}
+          gridColor={chartGridColor}
+          tickColor={chartTickColor}
+          theme={theme}
+        />
       </section>
 
       <aside className="card money-payment-card">
@@ -1035,6 +1447,104 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
           </div>
         </div> : <div className="money-tx-list">
           {recentTransactions.map((tx) => <TxRow key={tx.id} tx={tx} onEdit={() => setTxModal({ type: tx.type, transaction: tx })} onDelete={() => handleDeleteTx(tx)} />)}
+        </div>}
+      </section>
+
+      <section className="card money-loan-strip" aria-label="Friends borrowing and lending summary">
+        <div className="money-loan-strip-info">
+          <span className="section-kicker"><HandCoins size={11} /> FRIENDS &amp; LOANS</span>
+          <h3>{stats.activeLoansCount ? `${stats.activeLoansCount} active ${stats.activeLoansCount === 1 ? 'loan' : 'loans'}` : 'Track borrowed & lent money'}</h3>
+          <div className="money-loan-strip-nums">
+            <span>Lent (to receive): <b className="in">{formatINR(stats.outstandingLent)}</b></span>
+            <span>Borrowed (to repay): <b className="out">{formatINR(stats.outstandingBorrowed)}</b></span>
+          </div>
+        </div>
+        <div className="money-empty-btns money-loan-strip-btns">
+          <button type="button" className="button-quiet outlined" onClick={() => setLoanModal({ direction: 'borrowed' })}><ArrowDownRight size={13} /> Borrowed</button>
+          <button type="button" className="button-primary" onClick={() => setLoanModal({ direction: 'lent' })}><ArrowUpRight size={13} /> Lent money</button>
+          <button type="button" className="button-quiet" onClick={() => setActiveTab('loans')}>View all <ArrowRight size={13} /></button>
+        </div>
+      </section>
+    </div>}
+
+    {/* TAB: LOANS (Borrowing & Lending with Friends) */}
+    {activeTab === 'loans' && <div key="loans" className="money-tab-panel money-loans-section">
+      <div className="money-loans-summary">
+        <TiltCard className="stat-small-card money-kpi loan-kpi-lent">
+          <span className="small-stat-icon money-ic-in"><ArrowUpRight size={16} /></span>
+          <span className="small-stat-label">YOU LENT (TO RECEIVE)</span>
+          <b><AnimatedINR value={stats.outstandingLent} /></b>
+          <span className="small-stat-note">{stats.lentPeopleCount ? `From ${stats.lentPeopleCount} ${stats.lentPeopleCount === 1 ? 'person' : 'people'}` : 'Nobody owes you right now'}</span>
+        </TiltCard>
+
+        <TiltCard className="stat-small-card money-kpi loan-kpi-borrowed">
+          <span className="small-stat-icon money-ic-out"><ArrowDownRight size={16} /></span>
+          <span className="small-stat-label">YOU BORROWED (TO REPAY)</span>
+          <b><AnimatedINR value={stats.outstandingBorrowed} /></b>
+          <span className="small-stat-note">{stats.borrowedPeopleCount ? `To ${stats.borrowedPeopleCount} ${stats.borrowedPeopleCount === 1 ? 'person' : 'people'}` : 'You owe nothing right now'}</span>
+        </TiltCard>
+
+        <TiltCard className="stat-small-card money-kpi loan-kpi-net">
+          <span className="small-stat-icon money-ic-save"><HandCoins size={16} /></span>
+          <span className="small-stat-label">NET POSITION</span>
+          <b className={stats.netLoans > 0 ? 'loan-net-pos' : stats.netLoans < 0 ? 'loan-net-neg' : ''}>
+            {stats.netLoans > 0 ? '+' : stats.netLoans < 0 ? '−' : ''}<AnimatedINR value={Math.abs(stats.netLoans)} />
+          </b>
+          <span className="small-stat-note">
+            {stats.netLoans > 0 ? 'Net receivable from friends' : stats.netLoans < 0 ? 'Net amount you need to repay' : 'Everything is balanced'}
+          </span>
+        </TiltCard>
+      </div>
+
+      <section className="card money-tx-card">
+        <div className="card-heading compact-heading money-card-head">
+          <div>
+            <div className="section-kicker"><HandCoins size={11} /> FRIENDS &amp; PEOPLE</div>
+            <h2>Borrowing &amp; Lending</h2>
+          </div>
+          <div className="money-empty-btns">
+            <button type="button" className="button-quiet outlined" onClick={() => setLoanModal({ direction: 'borrowed' })}><ArrowDownRight size={13} /> Borrowed</button>
+            <button type="button" className="button-primary" onClick={() => setLoanModal({ direction: 'lent' })}><ArrowUpRight size={13} /> Lent to friend</button>
+          </div>
+        </div>
+
+        <div className="money-filters money-loan-filters">
+          <label className="money-search">
+            <Search size={13} />
+            <input type="search" value={loanSearch} onChange={(e) => setLoanSearch(e.target.value)} placeholder="Search friend name, note, UPI…" />
+          </label>
+          <div className="filter-tabs" role="tablist" aria-label="Filter loans">
+            {[
+              { id: 'all', label: `All (${loans.length})` },
+              { id: 'lent', label: 'Lent' },
+              { id: 'borrowed', label: 'Borrowed' },
+              { id: 'settled', label: `Settled (${stats.settledLoansCount})` },
+            ].map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={loanFilter === t.id} className={loanFilter === t.id ? 'selected' : ''} onClick={() => setLoanFilter(t.id)}>{t.label}</button>
+            ))}
+          </div>
+        </div>
+
+        {!filteredLoans.length ? <div className="empty-state money-empty">
+          <HandCoins size={24} />
+          <b>{loans.length ? 'No matching loan records' : 'No borrowed or lent money yet'}</b>
+          <span>{loans.length ? 'Try switching the filter tab or clearing your search.' : 'Keep track of money you give to friends or borrow from someone, with partial repayments and due dates.'}</span>
+          {!loans.length && <div className="money-empty-btns">
+            <button type="button" className="button-quiet outlined" onClick={() => setLoanModal({ direction: 'borrowed' })}><Plus size={14} /> Record Borrowed</button>
+            <button type="button" className="button-primary" onClick={() => setLoanModal({ direction: 'lent' })}><Plus size={14} /> Record Lent</button>
+          </div>}
+        </div> : <div className="money-loans-grid">
+          {filteredLoans.map((loan) => (
+            <LoanCard
+              key={loan.id}
+              loan={loan}
+              today={today}
+              onRepay={() => setRepayLoan(loan)}
+              onSettle={() => handleMarkLoanSettled(loan)}
+              onEdit={() => setLoanModal({ direction: loan.direction, loan })}
+              onDelete={() => handleDeleteLoan(loan)}
+            />
+          ))}
         </div>}
       </section>
     </div>}
@@ -1259,18 +1769,15 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
 
         <section className="card money-chart-card">
           <div className="card-heading compact-heading"><div><div className="section-kicker">CASHFLOW</div><h3>Received vs Spent</h3></div></div>
-          <div className="chart-area money-chart-area">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analyticsData.trend} margin={{ top: 10, right: 6, left: -12, bottom: 2 }}>
-                <CartesianGrid vertical={false} stroke={chartGridColor} strokeDasharray="3 5" />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: chartTickColor, fontSize: 9.5 }} />
-                <YAxis tickLine={false} axisLine={false} tick={{ fill: chartTickColor, fontSize: 9 }} tickFormatter={(v) => v >= 1000 ? `₹${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : `₹${v}`} />
-                <Tooltip content={<MoneyChartTooltip />} />
-                <Bar dataKey="received" name="Received" fill={incomeBarColor} radius={[5, 5, 2, 2]} maxBarSize={20} />
-                <Bar dataKey="spent" name="Spent" fill={spendBarColor} radius={[5, 5, 2, 2]} maxBarSize={20} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <ReceivedSpentChart
+            data={analyticsData.trend}
+            range={analyticsRange}
+            incomeColor={incomeBarColor}
+            spendColor={spendBarColor}
+            gridColor={chartGridColor}
+            tickColor={chartTickColor}
+            theme={theme}
+          />
         </section>
 
         <section className="card money-chart-card">
@@ -1343,7 +1850,119 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
       ModalShell={ModalShell}
       uid={uid}
     />}
+
+    {loanModal && <LoanModal
+      initialDirection={loanModal.direction}
+      loan={loanModal.loan}
+      knownPeople={knownPeople}
+      today={today}
+      onClose={() => setLoanModal(null)}
+      onSave={handleSaveLoan}
+      ModalShell={ModalShell}
+      uid={uid}
+    />}
+
+    {repayLoan && <RepayLoanModal
+      loan={repayLoan}
+      today={today}
+      onClose={() => setRepayLoan(null)}
+      onAddRepayment={handleAddRepayment}
+      ModalShell={ModalShell}
+      uid={uid}
+    />}
   </div>
+}
+
+function LoanCard({ loan, today, onRepay, onSettle, onEdit, onDelete }) {
+  const [showHistory, setShowHistory] = useState(false)
+  const isLent = loan.direction === 'lent'
+  const total = Number(loan.amount) || 0
+  const paid = loan.settled ? total : Math.min(total, Number(loan.paidAmount) || 0)
+  const remaining = Math.max(0, Math.round((total - paid) * 100) / 100)
+  const pct = total > 0 ? Math.min(100, percent(paid, total)) : 0
+  const dueDiff = !loan.settled && loan.dueDate ? daysUntil(loan.dueDate, today) : null
+  const payMeta = PAYMENT_META[loan.paymentMethod] || PAYMENT_META.UPI
+  const PayIcon = payMeta.icon
+  const initial = (loan.person || '?').trim().charAt(0).toUpperCase()
+  const repayments = loan.repayments || []
+
+  let dueLabel = ''
+  let dueClass = ''
+  if (loan.settled) {
+    dueLabel = 'Settled'
+    dueClass = 'settled'
+  } else if (dueDiff !== null) {
+    if (dueDiff < 0) { dueLabel = `Overdue ${Math.abs(dueDiff)}d`; dueClass = 'overdue' }
+    else if (dueDiff === 0) { dueLabel = 'Due today'; dueClass = 'soon' }
+    else if (dueDiff <= 7) { dueLabel = `Due in ${dueDiff}d`; dueClass = 'soon' }
+    else { dueLabel = `Due ${formatReadableDate(loan.dueDate).replace(/ \d{4}$/, '')}`; dueClass = 'normal' }
+  }
+
+  return <article className={`money-loan-card ${isLent ? 'is-lent' : 'is-borrowed'} ${loan.settled ? 'is-settled' : ''}`}>
+    <div className="mlc-head">
+      <div className="mlc-person">
+        <span className="mlc-avatar" aria-hidden="true">{initial}</span>
+        <div>
+          <b>{loan.person}</b>
+          <span className={`loan-dir-pill ${isLent ? 'lent' : 'borrowed'}`}>
+            {isLent ? <><ArrowUpRight size={10} /> Lent to friend</> : <><ArrowDownRight size={10} /> Borrowed from</>}
+          </span>
+        </div>
+      </div>
+      <div className="habit-actions money-tx-actions">
+        <button type="button" aria-label="Edit loan" onClick={onEdit}><Pencil size={13} /></button>
+        <button type="button" aria-label="Delete loan" onClick={onDelete}><Trash2 size={13} /></button>
+      </div>
+    </div>
+
+    <div className="mlc-amount-row">
+      <div>
+        <strong className={loan.settled ? 'settled' : isLent ? 'in' : 'out'}>
+          {loan.settled ? formatINR(total, { showDecimals: true }) : formatINR(remaining, { showDecimals: true })}
+        </strong>
+        <span>{loan.settled ? 'fully repaid' : `left of ${formatINR(total, { showDecimals: true })}`}</span>
+      </div>
+      {dueLabel && <span className={`loan-due-badge ${dueClass}`}>{dueLabel}</span>}
+    </div>
+
+    <div className={`mini-progress loan-progress ${loan.settled ? 'settled' : isLent ? 'lent' : 'borrowed'}`}>
+      <i style={{ width: `${pct}%` }} />
+    </div>
+
+    <div className="mlc-meta">
+      <span><Calendar size={10} /> {formatReadableDate(loan.date)}</span>
+      <span><PayIcon size={10} /> {loan.paymentMethod}</span>
+      {paid > 0 && !loan.settled && <span>Repaid {formatINR(paid, { showDecimals: true })} ({pct}%)</span>}
+    </div>
+    {loan.note && <p className="mlc-note">{loan.note}</p>}
+
+    {!loan.settled && <div className="mlc-actions">
+      <button type="button" className="button-primary mlc-btn" onClick={onRepay}>
+        {isLent ? 'Received payment' : 'Record repayment'}
+      </button>
+      <button type="button" className="button-quiet outlined mlc-btn" onClick={onSettle}>
+        <Check size={12} /> Mark settled
+      </button>
+    </div>}
+
+    {repayments.length > 0 && <div className="mlc-history-wrap">
+      <button type="button" className="loan-history-toggle" onClick={() => setShowHistory((v) => !v)}>
+        <span>{repayments.length} {repayments.length === 1 ? 'repayment' : 'repayments'}</span>
+        {showHistory ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+      </button>
+      {showHistory && <ul className="loan-repay-list">
+        {repayments.map((r) => (
+          <li key={r.id}>
+            <div>
+              <b>{formatINR(r.amount, { showDecimals: true })}</b>
+              <span>{formatReadableDate(r.date)} · {r.paymentMethod}</span>
+            </div>
+            {r.note && <small>{r.note}</small>}
+          </li>
+        ))}
+      </ul>}
+    </div>}
+  </article>
 }
 
 function TxRow({ tx, onEdit, onDelete }) {

@@ -94,6 +94,7 @@ export const MONEY_PAYMENT_METHODS = ['UPI', 'Cash', 'Debit Card', 'Credit Card'
 export const defaultMoney = {
   transactions: [],
   savingsGoals: [],
+  loans: [],
   budgets: {
     monthlyLimit: 0,
     weeklyLimit: 0,
@@ -270,6 +271,44 @@ function normalizeMoney(rawMoney) {
       })
     : []
 
+  const rawLoans = Array.isArray(rawMoney.loans) ? rawMoney.loans : []
+  const loans = rawLoans
+    .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() && (item.direction === 'lent' || item.direction === 'borrowed') && typeof item.person === 'string' && item.person.trim() && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
+    .map((item) => {
+      const amount = normalizeAmount(item.amount)
+      const repayments = Array.isArray(item.repayments)
+        ? item.repayments
+          .filter((r) => r && typeof r === 'object' && typeof r.id === 'string' && r.id.trim() && typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date))
+          .map((r) => ({
+            id: r.id.trim(),
+            amount: normalizeAmount(r.amount),
+            date: r.date,
+            paymentMethod: validPayment(r.paymentMethod),
+            note: typeof r.note === 'string' ? r.note.slice(0, 120) : '',
+          }))
+          .filter((r) => r.amount > 0)
+        : []
+      const repaidFromList = normalizeAmount(repayments.reduce((sum, r) => sum + r.amount, 0))
+      const rawPaid = normalizeAmount(item.paidAmount)
+      const paidAmount = Math.min(amount, repayments.length > 0 ? Math.max(repaidFromList, rawPaid) : rawPaid)
+      const settled = Boolean(item.settled) || (amount > 0 && paidAmount >= amount - 0.005)
+      const dueDate = typeof item.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate) ? item.dueDate : ''
+      return {
+        id: item.id.trim(),
+        direction: item.direction,
+        person: item.person.trim().slice(0, 80),
+        amount,
+        paidAmount: settled ? amount : paidAmount,
+        date: item.date,
+        dueDate,
+        paymentMethod: validPayment(item.paymentMethod),
+        note: typeof item.note === 'string' ? item.note.slice(0, 160) : '',
+        repayments,
+        settled,
+      }
+    })
+    .filter((item) => item.amount > 0)
+
   const rawBudgets = rawMoney.budgets && typeof rawMoney.budgets === 'object' ? rawMoney.budgets : {}
   const categories = {}
   if (rawBudgets.categories && typeof rawBudgets.categories === 'object') {
@@ -281,6 +320,7 @@ function normalizeMoney(rawMoney) {
   return {
     transactions,
     savingsGoals,
+    loans,
     budgets: {
       monthlyLimit: normalizeAmount(rawBudgets.monthlyLimit),
       weeklyLimit: normalizeAmount(rawBudgets.weeklyLimit),

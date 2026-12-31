@@ -64,8 +64,29 @@ function SleepChartTooltip({ active, payload, label, goalHours }) {
   return <div className="chart-tooltip sleep-tooltip">
     <span>{entry.fullLabel || label}</span>
     <b>{mins > 0 ? formatDuration(mins) : 'No record'}</b>
-    {mins > 0 && <small>{mins >= goalHours * 60 ? 'Goal met' : `${formatDuration(goalHours * 60 - mins)} under goal`}</small>}
+    {mins > 0 && (
+      <small>
+        {mins >= goalHours * 60 ? 'Goal met' : `${formatDuration(goalHours * 60 - mins)} under goal`}
+        {entry.count > 1 ? ` · ${entry.count} entries` : ''}
+      </small>
+    )}
   </div>
+}
+
+function WeeklyDayTick({ x, y, payload, data }) {
+  const row = data.find((d) => d.name === payload.value)
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text x={0} y={12} textAnchor="middle" fill={row?.isToday ? 'var(--ink)' : 'var(--sleep-tick)'} fontSize={10} fontWeight={row?.isToday ? 700 : 500}>
+        {payload.value}
+      </text>
+      {row?.dayNum && (
+        <text x={0} y={24} textAnchor="middle" fill="var(--sleep-tick)" fontSize={8.5} opacity={0.78}>
+          {row.dayNum}
+        </text>
+      )}
+    </g>
+  )
 }
 
 export function SleepModal({ record, today, onClose, onSave, ModalShell, uid }) {
@@ -252,26 +273,37 @@ export default function SleepTrackerPage({
     }))
   }, [logs])
 
-  const weeklyChartData = useMemo(() => {
+  const { weeklyChartData, weekRangeLabel } = useMemo(() => {
     const anchor = latest?.date && /^\d{4}-\d{2}-\d{2}$/.test(latest.date)
       ? (() => { const [y, m, d] = latest.date.split('-').map(Number); return new Date(y, m - 1, d) })()
       : new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    // Always arrange Mon → Sun so the weekly bar chart stays neatly ordered
+    const dow = (anchor.getDay() + 6) % 7
+    const monday = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - dow)
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
+    const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
     const byDate = new Map()
+    const countByDate = new Map()
     logs.forEach((log) => {
       byDate.set(log.date, (byDate.get(log.date) || 0) + getDuration(log))
+      countByDate.set(log.date, (countByDate.get(log.date) || 0) + 1)
     })
     const days = []
-    for (let i = 6; i >= 0; i -= 1) {
-      const dt = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - i)
+    for (let i = 0; i < 7; i += 1) {
+      const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
       const key = dateKey(dt.getFullYear(), dt.getMonth(), dt.getDate())
       const mins = byDate.get(key) || 0
       days.push({
         name: dt.toLocaleDateString('en-US', { weekday: 'short' }),
+        dayNum: String(dt.getDate()),
         fullLabel: dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
         hours: Number((mins / 60).toFixed(2)),
+        count: countByDate.get(key) || 0,
+        isToday: key === todayKey,
       })
     }
-    return days
+    const fmt = (d) => `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`
+    return { weeklyChartData: days, weekRangeLabel: `${fmt(monday)} – ${fmt(sunday)}` }
   }, [logs, latest, today])
 
   const monthlyChartData = useMemo(() => {
@@ -307,7 +339,15 @@ export default function SleepTrackerPage({
     : sortedLogs.filter((log) => log.quality === qualityFilter)
 
   const activeChartData = chartMode === 'daily' ? dailyChartData : chartMode === 'monthly' ? monthlyChartData : weeklyChartData
-  const maxChartHours = Math.max(10, Math.ceil(sleepGoalHours + 2), ...activeChartData.map((d) => Math.ceil(d.hours)))
+  const dataMaxHours = activeChartData.reduce((m, d) => Math.max(m, Number(d.hours) || 0), 0)
+  const tickStep = dataMaxHours > 16 ? 6 : 4
+  const maxChartHours = Math.max(12, Math.ceil(Math.max(sleepGoalHours + 1.5, dataMaxHours) / tickStep) * tickStep)
+  const yTicks = []
+  for (let h = 0; h <= maxChartHours; h += tickStep) yTicks.push(h)
+  const weeklyRecorded = weeklyChartData.filter((d) => d.hours > 0)
+  const weeklyAvgMins = weeklyRecorded.length
+    ? Math.round((weeklyRecorded.reduce((s, d) => s + d.hours, 0) / weeklyRecorded.length) * 60)
+    : 0
   const avgDiff = summary.avgMinutes - goalMinutes
 
   const applyGoal = (nextHours) => {
@@ -401,6 +441,7 @@ export default function SleepTrackerPage({
             <div>
               <div className="section-kicker"><TrendingUp size={11} /> SLEEP STATISTICS</div>
               <h2>{chartMode === 'daily' ? 'Daily sleep duration' : chartMode === 'weekly' ? 'Weekly sleep overview' : 'Monthly sleep overview'}</h2>
+              {chartMode === 'weekly' && <p className="sleep-week-range">{weekRangeLabel} · Mon to Sun</p>}
             </div>
             <div className="filter-tabs sleep-chart-tabs" role="tablist" aria-label="Sleep chart timeframe">
               {[{ id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }, { id: 'monthly', label: 'Monthly' }].map((tab) => (
@@ -414,24 +455,28 @@ export default function SleepTrackerPage({
           <div className="chart-area sleep-chart-area">
             <ResponsiveContainer width="100%" height="100%">
               {chartMode === 'daily' ? (
-                <LineChart data={activeChartData} margin={{ top: 14, right: 12, left: -22, bottom: 2 }}>
-                  <CartesianGrid vertical={false} stroke="#edf0eb" strokeDasharray="3 5" />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#99a097', fontSize: 9 }} dy={6} />
-                  <YAxis domain={[0, maxChartHours]} tickLine={false} axisLine={false} tick={{ fill: '#a5aaa2', fontSize: 9 }} tickFormatter={(v) => `${v}h`} />
-                  <ReferenceLine y={sleepGoalHours} stroke="#8aa87e" strokeDasharray="4 4" />
-                  <Tooltip content={<SleepChartTooltip goalHours={sleepGoalHours} />} />
-                  <Line type="monotone" dataKey="hours" stroke="#347858" strokeWidth={2.5} dot={{ r: 3.5, fill: '#347858', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#347858', stroke: '#fff', strokeWidth: 2 }} />
+                <LineChart data={activeChartData} margin={{ top: 14, right: 12, left: 0, bottom: 6 }}>
+                  <CartesianGrid vertical={false} stroke="var(--sleep-grid)" strokeDasharray="3 5" />
+                  <XAxis dataKey="name" tickLine={false} axisLine={{ stroke: 'var(--sleep-grid)' }} tick={{ fill: 'var(--sleep-tick)', fontSize: 9.5 }} dy={6} />
+                  <YAxis width={34} domain={[0, maxChartHours]} ticks={yTicks} allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: 'var(--sleep-tick)', fontSize: 9.5 }} tickFormatter={(v) => `${v}h`} />
+                  <ReferenceLine y={sleepGoalHours} stroke="var(--sleep-target)" strokeDasharray="4 4" />
+                  <Tooltip content={<SleepChartTooltip goalHours={sleepGoalHours} />} cursor={{ stroke: 'var(--sleep-target)', strokeWidth: 1, strokeDasharray: '3 3' }} />
+                  <Line type="monotone" dataKey="hours" stroke="var(--sleep-bar-met)" strokeWidth={2.5} dot={{ r: 3.5, fill: 'var(--sleep-bar-met)', strokeWidth: 0 }} activeDot={{ r: 5, fill: 'var(--sleep-bar-met)', stroke: '#fff', strokeWidth: 2 }} />
                 </LineChart>
               ) : (
-                <BarChart data={activeChartData} margin={{ top: 14, right: 10, left: -22, bottom: 2 }} barSize={chartMode === 'weekly' ? 28 : 16}>
-                  <CartesianGrid vertical={false} stroke="#edf0eb" strokeDasharray="3 5" />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#99a097', fontSize: 9 }} dy={6} />
-                  <YAxis domain={[0, maxChartHours]} tickLine={false} axisLine={false} tick={{ fill: '#a5aaa2', fontSize: 9 }} tickFormatter={(v) => `${v}h`} />
-                  <ReferenceLine y={sleepGoalHours} stroke="#8aa87e" strokeDasharray="4 4" />
-                  <Tooltip cursor={{ fill: 'rgba(116, 150, 120, 0.12)' }} content={<SleepChartTooltip goalHours={sleepGoalHours} />} />
-                  <Bar dataKey="hours" radius={[6, 6, 2, 2]}>
+                <BarChart data={activeChartData} margin={{ top: 14, right: 12, left: 0, bottom: chartMode === 'weekly' ? 14 : 6 }} barCategoryGap={chartMode === 'weekly' ? '24%' : '22%'}>
+                  <CartesianGrid vertical={false} stroke="var(--sleep-grid)" strokeDasharray="3 5" />
+                  {chartMode === 'weekly' ? (
+                    <XAxis dataKey="name" interval={0} tickLine={false} axisLine={{ stroke: 'var(--sleep-grid)' }} tick={<WeeklyDayTick data={weeklyChartData} />} />
+                  ) : (
+                    <XAxis dataKey="name" interval={0} tickLine={false} axisLine={{ stroke: 'var(--sleep-grid)' }} tick={{ fill: 'var(--sleep-tick)', fontSize: 9.5 }} dy={6} />
+                  )}
+                  <YAxis width={34} domain={[0, maxChartHours]} ticks={yTicks} allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: 'var(--sleep-tick)', fontSize: 9.5 }} tickFormatter={(v) => `${v}h`} />
+                  <ReferenceLine y={sleepGoalHours} stroke="var(--sleep-target)" strokeDasharray="4 4" />
+                  <Tooltip cursor={{ fill: 'var(--sleep-cursor)', radius: 6 }} content={<SleepChartTooltip goalHours={sleepGoalHours} />} />
+                  <Bar dataKey="hours" radius={[6, 6, 0, 0]} maxBarSize={chartMode === 'weekly' ? 34 : 20}>
                     {activeChartData.map((entry, idx) => (
-                      <Cell key={idx} fill={entry.hours === 0 ? '#e7ebe3' : entry.hours >= sleepGoalHours ? '#347858' : '#b5c9ae'} />
+                      <Cell key={idx} fill={entry.hours === 0 ? 'transparent' : entry.hours >= sleepGoalHours ? 'var(--sleep-bar-met)' : 'var(--sleep-bar-under)'} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -440,9 +485,16 @@ export default function SleepTrackerPage({
           </div>
 
           <div className="chart-caption sleep-chart-caption">
-            <span className="caption-dot" />
-            <span>Target line: {formatDuration(goalMinutes)}</span>
-            <b>{chartMode === 'monthly' ? `${latest?.date ? latest.date.slice(0, 4) : today.getFullYear()} monthly avg` : `Avg ${formatDuration(summary.avgMinutes)}`}</b>
+            <span className="sleep-legend-item"><i className="met" /> Goal met</span>
+            <span className="sleep-legend-item"><i className="under" /> Below goal</span>
+            <span className="sleep-legend-item"><i className="target" /> Target: {formatDuration(goalMinutes)}</span>
+            <b>
+              {chartMode === 'monthly'
+                ? `${latest?.date ? latest.date.slice(0, 4) : today.getFullYear()} avg ${formatDuration(summary.avgMinutes)}`
+                : chartMode === 'weekly'
+                  ? `Week avg ${weeklyRecorded.length ? formatDuration(weeklyAvgMins) : '—'}`
+                  : `Avg ${formatDuration(summary.avgMinutes)}`}
+            </b>
           </div>
         </section>
 
