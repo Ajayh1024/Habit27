@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AlarmClock, Bell, BellOff, Check, Image, Moon, MoonStar, Pencil, Power, Sparkles, Sun, Sunrise, Sunset, Trash2, Upload, X,
+  AlarmClock, Bell, BellOff, Check, Image, Leaf, Moon, MoonStar, Pencil, Power, Sparkles, Square, Star, Sun, Sunrise, Sunset, Trash2, Upload, X,
 } from 'lucide-react'
 import { defaultSleepRoom, formatTime12h } from './data.js'
 
@@ -19,12 +19,31 @@ const TIME_OF_DAY_MODES = [
   { id: 'night', label: 'Night', desc: 'Moon & twinkling stars', icon: MoonStar, defaultLightsOn: true, defaultColor: 'warm-yellow', defaultBrightness: 65 },
 ]
 
+const WALL_DECOR_THEMES = [
+  { id: 'fairy-lights', label: 'Fairy lights', desc: 'Warm draped bulbs', icon: Sparkles },
+  { id: 'hanging-ivy', label: 'Hanging ivy', desc: 'Soft leafy vines', icon: Leaf },
+  { id: 'star-garland', label: 'Star garland', desc: 'Stars & moon string', icon: Star },
+  { id: 'minimal', label: 'Minimal', desc: 'Clean calm wall', icon: Square },
+]
+
+function decorMeta(id) {
+  return WALL_DECOR_THEMES.find((item) => item.id === id) || WALL_DECOR_THEMES[0]
+}
+
 function colorMeta(id) {
   return LAMP_COLORS.find((item) => item.id === id) || LAMP_COLORS[0]
 }
 
 function modeMeta(id) {
   return TIME_OF_DAY_MODES.find((item) => item.id === id) || TIME_OF_DAY_MODES[3]
+}
+
+function getAutoTimeOfDay(date = new Date()) {
+  const hour = date.getHours()
+  if (hour >= 5 && hour < 11) return 'morning'
+  if (hour >= 11 && hour < 17) return 'afternoon'
+  if (hour >= 17 && hour < 20) return 'evening'
+  return 'night'
 }
 
 function currentHHMM() {
@@ -291,10 +310,24 @@ function FrameModal({ photo, orientation, size, onClose, onSave }) {
 
 export default function SleepRoom({ sleepRoom, onSaveSleepRoom }) {
   const rawRoom = { ...defaultSleepRoom, ...(sleepRoom || {}) }
-  const activeMode = modeMeta(rawRoom.scene)
+  const [autoScene, setAutoScene] = useState(() => getAutoTimeOfDay())
+  const activeMode = modeMeta(autoScene)
   const room = { ...rawRoom, scene: activeMode.id }
   const roomRef = useRef(room)
   roomRef.current = room
+
+  useEffect(() => {
+    const syncScene = () => {
+      const next = getAutoTimeOfDay()
+      setAutoScene((cur) => (cur === next ? cur : next))
+    }
+    const timer = window.setInterval(syncScene, 60_000)
+    window.addEventListener('focus', syncScene)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', syncScene)
+    }
+  }, [])
 
   const [autoBanner, setAutoBanner] = useState('')
   const [savedPing, setSavedPing] = useState(false)
@@ -304,6 +337,7 @@ export default function SleepRoom({ sleepRoom, onSaveSleepRoom }) {
   const savedTimerRef = useRef(null)
   const frameSize = clampFrameSize(room.frameSize)
   const frameOrientation = room.frameOrientation === 'horizontal' ? 'horizontal' : 'vertical'
+  const activeDecor = decorMeta(room.wallDecor)
   const hasFramePhoto = Boolean(room.framePhoto) && !frameImgFailed
   useEffect(() => { setFrameImgFailed(false) }, [room.framePhoto])
 
@@ -321,15 +355,6 @@ export default function SleepRoom({ sleepRoom, onSaveSleepRoom }) {
   }
 
   useEffect(() => () => window.clearTimeout(savedTimerRef.current), [])
-
-  const selectTimeOfDay = (mode) => {
-    updateRoom({
-      scene: mode.id,
-      lightsOn: mode.defaultLightsOn,
-      color: mode.defaultLightsOn ? (room.color || mode.defaultColor) : room.color,
-      brightness: mode.defaultLightsOn ? (room.brightness > 0 ? room.brightness : mode.defaultBrightness) : room.brightness,
-    })
-  }
 
   const toggleLamp = () => {
     if (isLit) {
@@ -350,11 +375,10 @@ export default function SleepRoom({ sleepRoom, onSaveSleepRoom }) {
         const target = modeMeta(current.preferredScene)
         onSaveSleepRoom({
           ...current,
-          scene: target.id,
           lightsOn: target.defaultLightsOn,
           brightness: target.defaultLightsOn ? (current.brightness > 0 ? current.brightness : target.defaultBrightness) : current.brightness,
         })
-        setAutoBanner(`${target.label} atmosphere activated (${formatTime12h(current.autoSleepTime)}).`)
+        setAutoBanner(`${target.label} lighting activated (${formatTime12h(current.autoSleepTime)}).`)
       } else if (now === current.bedtime && lastTriggeredRef.current !== `${todayStamp}:bed`) {
         lastTriggeredRef.current = `${todayStamp}:bed`
         setAutoBanner(`It’s ${formatTime12h(current.bedtime)} — time to wind down for bed.`)
@@ -379,7 +403,7 @@ export default function SleepRoom({ sleepRoom, onSaveSleepRoom }) {
       <div>
         <span className="sleep-room-kicker"><ActiveIcon size={12} /> SLEEP ROOM · {activeMode.label.toUpperCase()}</span>
         <h2>Your room, any hour</h2>
-        <p>Switch between morning, afternoon, evening, and night — and tap the bedside lamp to tune its glow.</p>
+        <p>Your window updates automatically with the time of day — tap the bedside lamp to tune its glow.</p>
       </div>
       <div className="sleep-room-status-pill">
         <i className={isLit ? 'lit' : ''} />
@@ -397,6 +421,7 @@ export default function SleepRoom({ sleepRoom, onSaveSleepRoom }) {
       {/* Interactive Bedroom Visual matching time-of-day window & room lighting */}
       <div className={`bedroom-stage tod-${activeMode.id}`} role="group" aria-label={`${activeMode.label} bedroom view`}>
         <div className="bedroom-wall-tint" aria-hidden="true" />
+        <WallDecorArt decor={activeDecor.id} />
         {activeMode.id === 'night' && <div className="bedroom-stars" aria-hidden="true">
           <i /><i /><i /><i /><i /><i /><i /><i />
         </div>}
@@ -563,27 +588,28 @@ export default function SleepRoom({ sleepRoom, onSaveSleepRoom }) {
           </div>
         </div>
 
-        {/* 4 Time-of-Day Modes: Morning / Afternoon / Evening / Night */}
+        {/* Wall Decoration Theme Selector (saved & synced across devices) */}
         <div className="sr-panel">
           <div className="sr-panel-head">
-            <span className="sr-kicker"><ActiveIcon size={11} /> TIME OF DAY</span>
-            <span className="sr-active-color">{activeMode.desc}</span>
+            <span className="sr-kicker"><Sparkles size={11} /> WALL DECORATION</span>
+            <span className="sr-active-color">{activeDecor.desc}</span>
           </div>
-          <div className="sr-scenes-grid sr-tod-grid" role="group" aria-label="Room time of day">
-            {TIME_OF_DAY_MODES.map((mode) => {
-              const selected = activeMode.id === mode.id
-              const Icon = mode.icon
+          <div className="sr-scenes-grid sr-tod-grid" role="radiogroup" aria-label="Bedroom wall decoration theme">
+            {WALL_DECOR_THEMES.map((decor) => {
+              const selected = activeDecor.id === decor.id
+              const Icon = decor.icon
               return <button
-                key={mode.id}
+                key={decor.id}
                 type="button"
-                className={`sr-scene-btn sr-tod-${mode.id} ${selected ? 'active' : ''}`}
-                aria-pressed={selected}
-                onClick={() => selectTimeOfDay(mode)}
+                role="radio"
+                aria-checked={selected}
+                className={`sr-scene-btn sr-decor-${decor.id} ${selected ? 'active' : ''}`}
+                onClick={() => updateRoom({ wallDecor: decor.id }, true)}
               >
                 <span className="sr-tod-icon" aria-hidden="true"><Icon size={14} /></span>
                 <div>
-                  <b>{mode.label}</b>
-                  <small>{mode.desc}</small>
+                  <b>{decor.label}</b>
+                  <small>{decor.desc}</small>
                 </div>
               </button>
             })}
@@ -655,4 +681,86 @@ export default function SleepRoom({ sleepRoom, onSaveSleepRoom }) {
       onSave={(patch) => updateRoom(patch, true)}
     />}
   </section>
+}
+
+function WallDecorArt({ decor }) {
+  if (decor === 'minimal') return null
+
+  if (decor === 'fairy-lights') {
+    const bulbs = [
+      [32, 22], [74, 34], [122, 36], [170, 26], [218, 12],
+      [268, 28], [318, 36], [368, 32], [416, 18], [468, 29], [516, 22],
+    ]
+    return <div className="sr-wall-decor sr-decor-art-fairy" aria-hidden="true">
+      <svg viewBox="0 0 548 56" preserveAspectRatio="none" fill="none">
+        <path d="M0 6 Q116 54 224 10 Q342 56 440 12 Q498 40 548 8" stroke="rgba(220,214,200,0.68)" strokeWidth="1.4" />
+        {bulbs.map(([cx, cy], idx) => (
+          <g key={idx} className={`sr-fairy-bulb b-${idx % 3}`}>
+            <circle cx={cx} cy={cy} r="9" fill="rgba(255,216,120,0.28)" />
+            <circle cx={cx} cy={cy} r="3.4" fill="#fff2be" />
+          </g>
+        ))}
+      </svg>
+    </div>
+  }
+
+  if (decor === 'hanging-ivy') {
+    const leaves = [
+      [26, 22, -25], [46, 14, 20], [18, 44, -40], [34, 62, 18], [20, 82, -28],
+      [82, 18, 30], [108, 26, -15], [136, 16, 28], [92, 42, -32], [116, 54, 22],
+      [168, 14, -20], [198, 22, 18], [184, 38, -28], [228, 10, 26], [62, 34, 15],
+    ]
+    return <div className="sr-wall-decor sr-decor-art-ivy" aria-hidden="true">
+      <svg viewBox="0 0 280 110" fill="none">
+        <path d="M12 0 Q38 36 22 96" stroke="#5b7d52" strokeWidth="1.8" />
+        <path d="M62 0 Q94 26 122 62" stroke="#5b7d52" strokeWidth="1.6" />
+        <path d="M148 0 Q176 20 194 46" stroke="#5b7d52" strokeWidth="1.4" />
+        <path d="M210 0 Q228 12 246 18" stroke="#5b7d52" strokeWidth="1.3" />
+        {leaves.map(([x, y, rot], idx) => (
+          <ellipse
+            key={idx}
+            cx={x}
+            cy={y}
+            rx="7.5"
+            ry="4.2"
+            fill={idx % 2 === 0 ? '#6ca165' : '#4f824b'}
+            opacity="0.9"
+            transform={`rotate(${rot} ${x} ${y})`}
+          />
+        ))}
+      </svg>
+    </div>
+  }
+
+  if (decor === 'star-garland') {
+    const items = [
+      [48, 26, 'star'], [104, 38, 'dot'], [162, 30, 'moon'], [220, 42, 'star'],
+      [278, 28, 'dot'], [336, 36, 'star'], [394, 24, 'moon'], [452, 34, 'dot'],
+    ]
+    return <div className="sr-wall-decor sr-decor-art-stars" aria-hidden="true">
+      <svg viewBox="0 0 520 62" preserveAspectRatio="none" fill="none">
+        <path d="M0 8 Q130 34 260 12 Q390 34 520 8" stroke="rgba(232,208,154,0.68)" strokeWidth="1.3" />
+        {items.map(([x, y, kind], idx) => (
+          <g key={idx} className={`sr-garland-item g-${idx % 3}`}>
+            <line x1={x} y1={idx % 2 === 0 ? 15 : 22} x2={x} y2={y - 6} stroke="rgba(232,208,154,0.6)" strokeWidth="1" />
+            {kind === 'star' && (
+              <polygon
+                points={`${x},${y - 7} ${x + 2.2},${y - 2.2} ${x + 7},${y - 1.5} ${x + 3.4},${y + 1.8} ${x + 4.3},${y + 6.5} ${x},${y + 4.1} ${x - 4.3},${y + 6.5} ${x - 3.4},${y + 1.8} ${x - 7},${y - 1.5} ${x - 2.2},${y - 2.2}`}
+                fill="#ffe599"
+              />
+            )}
+            {kind === 'moon' && (
+              <path
+                d={`M${x + 2} ${y - 6} A6.5 6.5 0 1 0 ${x + 2} ${y + 6} A4.8 4.8 0 1 1 ${x + 2} ${y - 6} Z`}
+                fill="#f6ebd0"
+              />
+            )}
+            {kind === 'dot' && <circle cx={x} cy={y} r="3" fill="#ffd98a" />}
+          </g>
+        ))}
+      </svg>
+    </div>
+  }
+
+  return null
 }

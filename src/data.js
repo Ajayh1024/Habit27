@@ -61,6 +61,7 @@ export const defaultSleepRoom = {
   framePhoto: '',
   frameOrientation: 'vertical',
   frameSize: 100,
+  wallDecor: 'fairy-lights',
 }
 
 export const MONEY_INCOME_SOURCES = [
@@ -160,7 +161,7 @@ const defaults = {
       { id: 'g4', title: 'Keep a consistent sleep routine', done: false },
     ],
   },
-  settings: { weekStartsOn: 1, displayName: 'Ajay Hiremath', workspaceName: 'Personal workspace', theme: 'light', sleepGoalHours: 8, sleepRoom: defaultSleepRoom },
+  settings: { weekStartsOn: 1, displayName: 'Ajay Hiremath', workspaceName: 'Personal workspace', theme: 'light', sleepGoalHours: 8, waterGoalMl: 3000, sleepRoom: defaultSleepRoom },
   visionBoard: [
     { id: 'v1', title: 'Become a confident developer', area: 'Career', description: 'Build useful projects and keep learning Java.', affirmation: 'I grow through focused practice.', imageUrl: '', done: false },
     { id: 'v2', title: 'Feel strong and energized', area: 'Wellbeing', description: 'Move, hydrate, and rest with care.', affirmation: 'I show up for my wellbeing.', imageUrl: '', done: false },
@@ -171,6 +172,7 @@ const defaults = {
   ],
   books: defaultBooks,
   sleepLogs: [],
+  waterLogs: {},
   money: defaultMoney,
   journal: defaultJournal,
 }
@@ -368,6 +370,8 @@ export function normalizeData(parsed) {
   if (settings.displayName === 'Alex Morgan') settings.displayName = defaults.settings.displayName
   const rawGoal = Number(settings.sleepGoalHours)
   settings.sleepGoalHours = Number.isFinite(rawGoal) && rawGoal >= 4 && rawGoal <= 12 ? Math.round(rawGoal * 2) / 2 : 8
+  const rawWaterGoal = Number(settings.waterGoalMl)
+  settings.waterGoalMl = Number.isFinite(rawWaterGoal) && rawWaterGoal >= 1000 && rawWaterGoal <= 6000 ? Math.round(rawWaterGoal / 250) * 250 : 3000
   const rawRoom = settings.sleepRoom && typeof settings.sleepRoom === 'object' ? settings.sleepRoom : {}
   const room = { ...defaultSleepRoom, ...rawRoom }
   const b = Number(room.brightness)
@@ -383,7 +387,17 @@ export function normalizeData(parsed) {
   const rawOrientation = rawRoom.frameOrientation !== undefined ? rawRoom.frameOrientation : firstFrame?.orientation
   room.frameOrientation = rawOrientation === 'horizontal' ? 'horizontal' : 'vertical'
   room.frameSize = normalizeFrameSize(rawRoom.frameSize !== undefined ? rawRoom.frameSize : firstFrame?.size)
+  const validDecor = ['minimal', 'fairy-lights', 'hanging-ivy', 'star-garland']
+  room.wallDecor = validDecor.includes(rawRoom.wallDecor) ? rawRoom.wallDecor : defaultSleepRoom.wallDecor
   settings.sleepRoom = room
+  const waterLogs = {}
+  if (parsed.waterLogs && typeof parsed.waterLogs === 'object' && !Array.isArray(parsed.waterLogs)) {
+    Object.entries(parsed.waterLogs).forEach(([key, val]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return
+      const ml = Math.round(Number(val))
+      if (Number.isFinite(ml) && ml > 0) waterLogs[key] = Math.min(20000, ml)
+    })
+  }
   return {
     habits: Array.isArray(parsed.habits) ? parsed.habits : structuredClone(defaultHabits),
     records: parsed.records && typeof parsed.records === 'object' ? parsed.records : {},
@@ -392,6 +406,7 @@ export function normalizeData(parsed) {
     visionBoard: Array.isArray(parsed.visionBoard) ? parsed.visionBoard : structuredClone(defaults.visionBoard),
     books: Array.isArray(parsed.books) ? parsed.books : structuredClone(defaultBooks),
     sleepLogs: normalizeSleepLogs(parsed.sleepLogs),
+    waterLogs,
     money: normalizeMoney(parsed.money),
     journal: normalizeJournal(parsed.journal),
   }

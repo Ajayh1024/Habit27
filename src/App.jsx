@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen,
   Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud,
-  Droplets, Flame, Grid2X2, GripVertical, Leaf, Moon, MoonStar, MoreHorizontal, NotebookPen, Pencil, Plus, Settings2, Sparkles, Star, Sun, Target,
+  Droplets, Flame, Grid2X2, GripVertical, Leaf, Minus, Moon, MoonStar, MoreHorizontal, NotebookPen, Pencil, Plus, RotateCcw, Settings2, Sparkles, Star, Sun, Target,
   Trash2, TrendingUp, Wallet, X, Zap,
 } from 'lucide-react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
+import { calcSleepMinutes, countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, formatDuration, formatTime12h, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
 import SleepTrackerPage, { SleepModal } from './SleepTracker.jsx'
 import MoneyTrackerPage from './MoneyTracker.jsx'
 import JournalPage from './Journal.jsx'
@@ -336,21 +336,421 @@ function ChartTip({ active, payload, label, suffix = '' }) {
   return <div className="chart-tooltip"><span>{label}</span><b>{payload[0].value}{suffix.includes('%') ? '%' : ''}</b>{suffix && <small>{suffix.replace('%', '').trim()}</small>}</div>
 }
 
-function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReorderHabits, goals, goalHandlers, onAddHabit, setView }) {
-  const todayDay = today.getFullYear() === 2027 && today.getMonth() === month ? today.getDate() : null
-  const todayDone = (data.records[dateKey(today.getFullYear(), today.getMonth(), today.getDate())] || []).filter((id) => data.habits.some((h) => h.id === id && h.active)).length
-  const todayTarget = data.habits.filter((h) => h.active).length
-  return <>
-    <OverviewStrip data={data} month={month} stats={stats} />
-    <div className="dashboard-columns">
-      <div className="dashboard-main-column"><TrackingGrid data={data} month={month} todayDay={todayDay} toggleCell={toggleCell} onEditHabit={onEditHabit} onReorderHabits={onReorderHabits} />
-        <section className="today-note"><div className="today-note-icon"><Sparkles size={17} /></div><div><b>Today is yours to shape.</b><span>You’ve checked in on {todayDone} of {todayTarget} habits so far. Keep your rhythm going.</span></div><button onClick={() => setView('habits')}>See your habits <ArrowRight size={14} /></button></section>
+function dashSkyPeriod(date = new Date()) {
+  const h = date.getHours()
+  if (h >= 5 && h < 11) return 'morning'
+  if (h >= 11 && h < 17) return 'afternoon'
+  if (h >= 17 && h < 20) return 'evening'
+  return 'night'
+}
+
+function dashCountWords(text) {
+  const t = String(text || '').trim()
+  return t ? t.split(/\s+/).length : 0
+}
+
+function dashJournalStreak(entries) {
+  const filled = Object.keys(entries || {}).filter((k) => {
+    const e = entries[k]
+    return e && (e.title?.trim() || e.body?.trim() || (e.gratitude || []).some((g) => g.trim()) || (e.tags || []).length || (e.photoIds || []).length || e.bookmark || e.favorite)
+  }).sort()
+  if (!filled.length) return 0
+  const set = new Set(filled)
+  let streak = 0
+  let cursor = filled[filled.length - 1]
+  while (set.has(cursor)) {
+    streak += 1
+    const [y, m, d] = cursor.split('-').map(Number)
+    const prev = new Date(y, m - 1, d - 1)
+    cursor = dateKey(prev.getFullYear(), prev.getMonth(), prev.getDate())
+  }
+  return streak
+}
+
+function DashboardShowcase({ data, today, setView }) {
+  const books = data.books || []
+  const readingBooks = books.filter((b) => b.status === 'reading')
+  const finishedBooks = books.filter((b) => b.status === 'finished')
+  const pagesRead = books.reduce((sum, b) => sum + (Number(b.currentPage) || 0), 0)
+  const spotlightBook = readingBooks[0] || books[0] || null
+  const spotlightProgress = spotlightBook ? bookProgress(spotlightBook) : 0
+  const shelfSpines = (books.length ? books.slice(0, 6) : palette.slice(0, 5).map((c, idx) => ({ id: `p-${idx}`, color: c, totalPages: 220 + idx * 35 })))
+
+  const sleepLogs = data.sleepLogs || []
+  const latestSleep = [...sleepLogs].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null
+  const sleepGoalHours = Number(data.settings?.sleepGoalHours) || 8
+  const latestMins = latestSleep ? (Number(latestSleep.durationMinutes) || calcSleepMinutes(latestSleep.bedtime, latestSleep.wakeTime)) : 0
+  const sleepPct = latestSleep ? Math.min(100, Math.round((latestMins / Math.max(sleepGoalHours * 60, 1)) * 100)) : 0
+  const skyPeriod = dashSkyPeriod(today)
+
+  const entries = data.journal?.entries || {}
+  const notesCount = Array.isArray(data.journal?.notes) ? data.journal.notes.length : 0
+  const filledKeys = Object.keys(entries).filter((k) => {
+    const e = entries[k]
+    return e && (e.title?.trim() || e.body?.trim() || (e.gratitude || []).some((g) => g.trim()) || (e.tags || []).length || (e.photoIds || []).length || e.bookmark || e.favorite)
+  }).sort()
+  const totalWords = filledKeys.reduce((sum, k) => {
+    const e = entries[k]
+    return sum + dashCountWords(e.title) + dashCountWords(e.body) + (e.gratitude || []).reduce((s, g) => s + dashCountWords(g), 0)
+  }, 0)
+  const jStreak = dashJournalStreak(entries)
+  const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
+  const latestEntry = entries[todayKey] || (filledKeys.length ? entries[filledKeys[filledKeys.length - 1]] : null)
+  const entrySnippet = latestEntry?.title?.trim() || latestEntry?.body?.trim().slice(0, 44) || ''
+
+  return <section className="dash-quick-row" aria-label="Library, Sleep Tracker, and Journal">
+    {/* 1. LIBRARY */}
+    <button type="button" className="card dash-qcard dash-q-library" onClick={() => setView('library')}>
+      <div className="dash-q-top">
+        <div className="dash-q-label">
+          <span className="dash-spot-icon lib"><BookOpen size={14} /></span>
+          <div>
+            <b>Library</b>
+            <span>{readingBooks.length} reading · {finishedBooks.length} finished</span>
+          </div>
+        </div>
+        <div className="dash-q-art-shelf" aria-hidden="true">
+          <div className="dash-q-spines">
+            {shelfSpines.map((book, idx) => (
+              <i
+                key={book.id}
+                style={{
+                  '--sp-color': book.color || palette[idx % palette.length],
+                  '--sp-h': `${20 + ((Number(book.totalPages) || 220) + idx * 13) % 16}px`,
+                  '--s': idx,
+                }}
+              />
+            ))}
+          </div>
+          <span className="dash-q-plank" />
+        </div>
       </div>
-      <div className="dashboard-side-column"><GoalsCard goals={goals} month={month} {...goalHandlers} /><WeekChart data={data} month={month} />
-        <div className="tiny-quote-card"><span className="quote-leaf"><Leaf size={16} /></span><div><b>Consistency over intensity.</b><span>Come back tomorrow. That’s the whole secret.</span></div></div>
+
+      <div className="dash-q-stat">
+        <strong>{pagesRead.toLocaleString()}</strong>
+        <small>pages read</small>
+      </div>
+
+      <div className="dash-q-meta">
+        <span>{spotlightBook ? `${spotlightBook.title} · ${spotlightProgress}%` : 'Add a book to begin your shelf'}</span>
+        <div className="dash-mini-track"><i className="lib-bar" style={{ width: `${spotlightProgress}%` }} /></div>
+      </div>
+
+      <div className="dash-q-foot">
+        <span>Open library</span>
+        <ArrowRight size={13} />
+      </div>
+    </button>
+
+    {/* 2. SLEEP TRACKER */}
+    <button type="button" className="card dash-qcard dash-q-sleep" onClick={() => setView('sleep')}>
+      <div className="dash-q-top">
+        <div className="dash-q-label">
+          <span className="dash-spot-icon slp"><MoonStar size={14} /></span>
+          <div>
+            <b>Sleep Tracker</b>
+            <span>{sleepGoalHours}h daily goal</span>
+          </div>
+        </div>
+        <div className={`dash-q-art-sky tod-${skyPeriod}`} aria-hidden="true">
+          {skyPeriod === 'night' ? (
+            <>
+              <i className="dash-q-star s1" />
+              <i className="dash-q-star s2" />
+              <span className="dash-q-moon" />
+            </>
+          ) : (
+            <span className="dash-q-sun" />
+          )}
+          <span className="dash-q-cloud" />
+        </div>
+      </div>
+
+      <div className="dash-q-stat">
+        <strong>{latestSleep ? formatDuration(latestMins) : 'No log'}</strong>
+        <small>{latestSleep ? `${sleepPct}% of goal` : 'ready for tonight'}</small>
+      </div>
+
+      <div className="dash-q-meta">
+        <span>
+          {latestSleep
+            ? `${formatTime12h(latestSleep.bedtime)} → ${formatTime12h(latestSleep.wakeTime)}`
+            : 'Track nightly rest & bedside room'}
+        </span>
+        <div className="dash-mini-track"><i className="slp-bar" style={{ width: `${sleepPct}%` }} /></div>
+      </div>
+
+      <div className="dash-q-foot">
+        <span>Open sleep tracker</span>
+        <ArrowRight size={13} />
+      </div>
+    </button>
+
+    {/* 3. JOURNAL */}
+    <button type="button" className="card dash-qcard dash-q-journal" onClick={() => setView('journal')}>
+      <div className="dash-q-top">
+        <div className="dash-q-label">
+          <span className="dash-spot-icon jrn"><NotebookPen size={14} /></span>
+          <div>
+            <b>Journal</b>
+            <span>{jStreak}d streak · {notesCount} {notesCount === 1 ? 'note' : 'notes'}</span>
+          </div>
+        </div>
+        <div className={`dash-q-art-book tod-${skyPeriod}`} aria-hidden="true">
+          <span className="dash-q-pages" />
+          <span className="dash-q-cover">
+            <i className="dash-q-spine" />
+            <i className="dash-q-dot" />
+          </span>
+        </div>
+      </div>
+
+      <div className="dash-q-stat">
+        <strong>{filledKeys.length}</strong>
+        <small>{filledKeys.length === 1 ? 'entry' : 'entries'} · {totalWords.toLocaleString()} words</small>
+      </div>
+
+      <div className="dash-q-meta">
+        <span>{entrySnippet || 'Write your thoughts & sticky notes'}</span>
+        <div className="dash-mini-track"><i className="jrn-bar" style={{ width: `${filledKeys.length ? Math.min(100, filledKeys.length * 14) : 0}%` }} /></div>
+      </div>
+
+      <div className="dash-q-foot">
+        <span>Open journal</span>
+        <ArrowRight size={13} />
+      </div>
+    </button>
+  </section>
+}
+
+function WaterTrackerCard({ waterLogs = {}, waterGoalMl = 3000, today, onAdjustWater, onSetWater, onSaveWaterGoal }) {
+  const [customMl, setCustomMl] = useState('')
+  const uid = useId().replace(/:/g, '')
+  const clipId = `dw-bottle-clip-${uid}`
+  const gradId = `dw-bottle-fill-${uid}`
+  const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
+  const todayMl = Math.max(0, Number(waterLogs[todayKey]) || 0)
+  const goalMl = Math.max(1000, Math.min(6000, Number(waterGoalMl) || 3000))
+  const waterPct = Math.min(100, Math.round((todayMl / goalMl) * 100))
+  const remainingMl = Math.max(0, goalMl - todayMl)
+  const goalMet = todayMl >= goalMl
+  const glassesDone = Math.round(todayMl / 250)
+  const fillPct = todayMl > 0 ? Math.max(waterPct, 8) : 0
+  const fillY = 120 - (fillPct / 100) * 96
+
+  const last7 = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+    const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i))
+    const key = dateKey(dt.getFullYear(), dt.getMonth(), dt.getDate())
+    const ml = Math.max(0, Number(waterLogs[key]) || 0)
+    const pct = Math.min(100, Math.round((ml / goalMl) * 100))
+    return {
+      key,
+      label: dt.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2),
+      ml,
+      pct,
+      isToday: i === 6,
+      hit: ml >= goalMl,
+    }
+  }), [today, waterLogs, goalMl])
+
+  const submitCustom = (event) => {
+    event.preventDefault()
+    const amount = Math.round(Number(customMl))
+    if (!Number.isFinite(amount) || amount <= 0) return
+    onAdjustWater(todayKey, Math.min(5000, amount))
+    setCustomMl('')
+  }
+
+  return <section className={`card dash-water-card ${goalMet ? 'goal-met' : ''}`} aria-label="Daily water drinking record">
+    <div className="dash-water-head">
+      <div>
+        <div className="section-kicker dash-water-kicker"><Droplets size={12} /> WATER RECORD</div>
+        <h3>Stay hydrated today</h3>
+      </div>
+      <div className="dash-water-goal-ctrl" aria-label="Daily water goal">
+        <button type="button" aria-label="Decrease daily water goal" disabled={goalMl <= 1000} onClick={() => onSaveWaterGoal(Math.max(1000, goalMl - 250))}><Minus size={11} /></button>
+        <span>{(goalMl / 1000).toFixed(goalMl % 1000 === 0 ? 0 : 2)}L</span>
+        <button type="button" aria-label="Increase daily water goal" disabled={goalMl >= 6000} onClick={() => onSaveWaterGoal(Math.min(6000, goalMl + 250))}><Plus size={11} /></button>
       </div>
     </div>
-  </>
+
+    <div className="dash-water-main">
+      <div className="dash-water-vessel" aria-hidden="true">
+        <svg className="dash-water-bottle" viewBox="0 0 80 128" fill="none">
+          <defs>
+            <clipPath id={clipId}>
+              <path d="M 32 18 L 48 18 L 48 27 C 48 35, 62 39, 62 49 L 62 109 C 62 116, 57 120, 50 120 L 30 120 C 23 120, 18 116, 18 109 L 18 49 C 18 39, 32 35, 32 27 Z" />
+            </clipPath>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" className="dwb-stop-top" />
+              <stop offset="100%" className="dwb-stop-bot" />
+            </linearGradient>
+          </defs>
+
+          <path
+            className="dwb-glass"
+            d="M 30 15 L 50 15 L 50 26 C 50 34, 65 37, 65 48 L 65 110 C 65 118, 59 123, 51 123 L 29 123 C 21 123, 15 118, 15 110 L 15 48 C 15 37, 30 34, 30 26 Z"
+          />
+
+          <g clipPath={`url(#${clipId})`}>
+            <g className="dwb-fill-group" style={{ transform: `translateY(${fillY}px)` }}>
+              <path
+                className="dwb-wave"
+                d="M -28 0 Q -21 -3.5 -14 0 T 0 0 T 14 0 T 28 0 T 42 0 T 56 0 T 70 0 T 84 0 T 98 0 V 10 H -28 Z"
+              />
+              <rect x="12" y="0" width="56" height="126" fill={`url(#${gradId})`} />
+            </g>
+            {todayMl > 0 && (
+              <>
+                <circle className="wb b1" cx="30" cy="112" r="2.2" />
+                <circle className="wb b2" cx="48" cy="116" r="1.8" />
+                <circle className="wb b3" cx="39" cy="114" r="1.5" />
+              </>
+            )}
+            <path className="dwb-glint" d="M 24 50 L 24 106" />
+            <g className="dwb-ticks">
+              <line x1="54" y1="96" x2="60" y2="96" />
+              <line x1="52" y1="72" x2="60" y2="72" />
+              <line x1="54" y1="48" x2="60" y2="48" />
+            </g>
+          </g>
+
+          <path
+            className="dwb-outline"
+            d="M 30 15 L 50 15 L 50 26 C 50 34, 65 37, 65 48 L 65 110 C 65 118, 59 123, 51 123 L 29 123 C 21 123, 15 118, 15 110 L 15 48 C 15 37, 30 34, 30 26 Z"
+          />
+          <rect className="dwb-collar" x="27" y="14" width="26" height="3.5" rx="1.75" />
+          <rect className="dwb-cap" x="28" y="4" width="24" height="9.5" rx="3" />
+          <line className="dwb-cap-grip" x1="32" y1="8.8" x2="48" y2="8.8" />
+        </svg>
+        <span className="dash-water-pct">{waterPct}%</span>
+      </div>
+
+      <div className="dash-water-info">
+        <div className="dash-water-readout">
+          <strong>{todayMl.toLocaleString()}</strong>
+          <span>ml / {goalMl.toLocaleString()} ml</span>
+        </div>
+        <p className="dash-water-status">
+          {goalMet
+            ? `Goal reached! ${glassesDone} glasses logged.`
+            : `${remainingMl.toLocaleString()} ml left · ${glassesDone} ${glassesDone === 1 ? 'glass' : 'glasses'} logged`}
+        </p>
+
+        <div className="dash-water-quick">
+          <button type="button" className="dw-add" onClick={() => onAdjustWater(todayKey, 250)}>+250 ml</button>
+          <button type="button" className="dw-add" onClick={() => onAdjustWater(todayKey, 500)}>+500 ml</button>
+          <button type="button" className="dw-add" onClick={() => onAdjustWater(todayKey, 750)}>+750 ml</button>
+          <button type="button" className="dw-sub" disabled={todayMl <= 0} aria-label="Remove 250 ml" onClick={() => onAdjustWater(todayKey, -250)}>-250</button>
+          <button type="button" className="dw-reset" disabled={todayMl <= 0} aria-label="Reset today's water" title="Reset today" onClick={() => onSetWater(todayKey, 0)}><RotateCcw size={12} /></button>
+        </div>
+
+        <form className="dash-water-custom" onSubmit={submitCustom}>
+          <input
+            type="number"
+            min="1"
+            max="5000"
+            step="50"
+            value={customMl}
+            onChange={(e) => setCustomMl(e.target.value)}
+            placeholder="Custom ml…"
+            aria-label="Custom water amount in ml"
+          />
+          <button type="submit">Add</button>
+        </form>
+      </div>
+    </div>
+
+    <div className="dash-water-week" aria-label="Last 7 days water intake">
+      {last7.map((day) => (
+        <div className={`dw-day ${day.isToday ? 'is-today' : ''} ${day.hit ? 'hit' : ''}`} key={day.key} title={`${day.key}: ${day.ml.toLocaleString()} ml`}>
+          <div className="dw-bar-track"><i style={{ height: `${day.pct}%` }} /></div>
+          <span>{day.label}</span>
+        </div>
+      ))}
+    </div>
+  </section>
+}
+
+function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReorderHabits, goals, goalHandlers, onAddHabit, onAdjustWater, onSetWater, onSaveWaterGoal, setView }) {
+  const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
+  const todayDay = today.getFullYear() === 2027 && today.getMonth() === month ? today.getDate() : null
+  const activeHabits = data.habits.filter((h) => h.active)
+  const todayDone = (data.records[todayKey] || []).filter((id) => activeHabits.some((h) => h.id === id)).length
+  const todayTarget = activeHabits.length
+  const todayPct = todayTarget ? percent(todayDone, todayTarget) : 0
+  const hour = today.getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const firstName = (data.settings?.displayName || 'Friend').trim().split(/\s+/)[0]
+  const waterGoalMl = Number(data.settings?.waterGoalMl) || 3000
+  const waterLogs = data.waterLogs || {}
+  const waterDaysHit7 = Array.from({ length: 7 }, (_, i) => {
+    const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)
+    return (Number(waterLogs[dateKey(dt.getFullYear(), dt.getMonth(), dt.getDate())]) || 0) >= waterGoalMl
+  }).filter(Boolean).length
+  const checkedGoals = goals.filter((g) => g.done).length
+
+  return <div className="dash-bento-page">
+    {/* Row 1: Redesigned Greeting Bento Hero + Live Water Drinking Record */}
+    <section className="dash-top-bento" aria-label="Dashboard overview and water tracker">
+      <div className="dash-hero-card">
+        <div className="dash-hero-glow" aria-hidden="true" />
+        <div className="dash-hero-top">
+          <span className="dash-hero-eyebrow"><span className="eyebrow-line" /> {MONTHS[month].toUpperCase()} · 2027</span>
+          <span className="dash-hero-greet">{greeting}, {firstName}</span>
+        </div>
+
+        <div className="dash-hero-mid">
+          <div className="dash-hero-copy">
+            <h1>A little better, every day.</h1>
+            <p>Your habits are the quiet architecture of your life.</p>
+          </div>
+          <div className="dash-hero-ring">
+            <Ring value={stats.rate} size={78} stroke={6} color="var(--dash-ring-fg, #347858)" track="var(--dash-ring-track, rgba(52, 120, 88, 0.14))">
+              <span className="dash-hero-ring-val">{stats.rate}%</span>
+            </Ring>
+            <small>Monthly rate</small>
+          </div>
+        </div>
+
+        <div className="dash-hero-stats">
+          <div className="dash-hstat"><b>{stats.completed}<span>/{stats.possible}</span></b><small>Check-ins</small></div>
+          <div className="dash-hstat"><b>{stats.activeHabits}</b><small>Active habits</small></div>
+          <div className="dash-hstat"><b>{stats.activeDays}<span>/{monthCount(2027, month)}</span></b><small>Days in motion</small></div>
+          <div className="dash-hstat"><b>{goals.length ? `${checkedGoals}/${goals.length}` : '0'}</b><small>Monthly goals</small></div>
+        </div>
+
+        <div className="dash-hero-actions">
+          <button type="button" className="button-primary dash-cta-main" onClick={onAddHabit}><Plus size={15} /> New habit</button>
+          <button type="button" className="dash-cta-ghost" onClick={() => setView('journal')}><NotebookPen size={14} /> Journal</button>
+          <button type="button" className="dash-cta-ghost" onClick={() => setView('sleep')}><MoonStar size={14} /> Sleep</button>
+        </div>
+      </div>
+
+      <WaterTrackerCard
+        waterLogs={waterLogs}
+        waterGoalMl={waterGoalMl}
+        today={today}
+        onAdjustWater={onAdjustWater}
+        onSetWater={onSetWater}
+        onSaveWaterGoal={onSaveWaterGoal}
+      />
+    </section>
+
+    {/* Row 2: Exact classic side-by-side layout — Daily rhythm (left) + Monthly goals & Weekly progress (right) */}
+    <div className="dashboard-columns">
+      <div className="dashboard-main-column">
+        <TrackingGrid data={data} month={month} todayDay={todayDay} toggleCell={toggleCell} onEditHabit={onEditHabit} onReorderHabits={onReorderHabits} />
+      </div>
+      <div className="dashboard-side-column">
+        <GoalsCard goals={goals} month={month} {...goalHandlers} />
+        <WeekChart data={data} month={month} />
+      </div>
+    </div>
+
+    {/* Row 3: Clean Library, Sleep Tracker & Journal cards */}
+    <DashboardShowcase data={data} today={today} setView={setView} />
+  </div>
 }
 
 function HabitsPage({ habits, onAdd, onEdit, onDelete, onReorder, onMove, data, month }) {
@@ -1660,6 +2060,28 @@ export default function App() {
     setData((current) => ({ ...current, settings: { ...current.settings, sleepGoalHours } }))
     showSleepNotice(`Daily sleep goal updated to ${sleepGoalHours}h.`)
   }
+  const adjustWater = (key, deltaMl) => {
+    setData((current) => {
+      const prev = Math.max(0, Number(current.waterLogs?.[key]) || 0)
+      const next = Math.max(0, Math.min(20000, prev + Math.round(deltaMl)))
+      const waterLogs = { ...(current.waterLogs || {}) }
+      if (next === 0) delete waterLogs[key]
+      else waterLogs[key] = next
+      return { ...current, waterLogs }
+    })
+  }
+  const setWater = (key, ml) => {
+    setData((current) => {
+      const next = Math.max(0, Math.min(20000, Math.round(Number(ml) || 0)))
+      const waterLogs = { ...(current.waterLogs || {}) }
+      if (next === 0) delete waterLogs[key]
+      else waterLogs[key] = next
+      return { ...current, waterLogs }
+    })
+  }
+  const saveWaterGoal = (waterGoalMl) => {
+    setData((current) => ({ ...current, settings: { ...current.settings, waterGoalMl } }))
+  }
   const saveBook = (book) => setData((current) => {
     const books = current.books || []
     return { ...current, books: books.some((item) => item.id === book.id) ? books.map((item) => item.id === book.id ? book : item) : [...books, book] }
@@ -1706,8 +2128,8 @@ export default function App() {
     {theme === 'spiderman' && <SpidermanFx burstKey={spideyBurst} />}
     <Sidebar view={view} setView={setView} habitCount={data.habits.filter((habit) => habit.active).length} displayName={data.settings.displayName} workspaceName={data.settings.workspaceName} onProfileClick={() => setModal({ type: 'settings' })} onSettings={() => setModal({ type: 'settings' })} />
     <main className="main-shell"><Topbar view={view} month={month} setMonth={setMonth} onSettings={() => setModal({ type: 'settings' })} today={today} /><MobileNav view={view} setView={setView} />
-      <div className="page-content"><Intro view={view} month={month} stats={stats} onAddHabit={() => setModal({ type: 'habit' })} onAddSleep={() => setModal({ type: 'sleep' })} />
-        {view === 'dashboard' && <Dashboard data={data} month={month} today={today} stats={stats} toggleCell={toggleCell} onEditHabit={(habit) => setModal({ type: 'habit', habit })} onReorderHabits={reorderHabits} goals={goals} goalHandlers={goalHandlers} onAddHabit={() => setModal({ type: 'habit' })} setView={setView} />}
+      <div className="page-content">{view !== 'dashboard' && <Intro view={view} month={month} stats={stats} onAddHabit={() => setModal({ type: 'habit' })} onAddSleep={() => setModal({ type: 'sleep' })} />}
+        {view === 'dashboard' && <Dashboard data={data} month={month} today={today} stats={stats} toggleCell={toggleCell} onEditHabit={(habit) => setModal({ type: 'habit', habit })} onReorderHabits={reorderHabits} goals={goals} goalHandlers={goalHandlers} onAddHabit={() => setModal({ type: 'habit' })} onAdjustWater={adjustWater} onSetWater={setWater} onSaveWaterGoal={saveWaterGoal} setView={setView} />}
         {view === 'habits' && <HabitsPage habits={data.habits} data={data} month={month} onAdd={() => setModal({ type: 'habit' })} onEdit={(habit) => setModal({ type: 'habit', habit })} onDelete={deleteHabit} onReorder={reorderHabits} onMove={moveHabit} />}
         {view === 'statistics' && <StatisticsPage data={data} stats={stats} month={month} />}
         {view === 'year' && <YearOverview data={data} />}
