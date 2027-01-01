@@ -167,6 +167,12 @@ export const defaultNotifications = {
     reading: { enabled: true, time: '21:15' },
     tasks: { enabled: true, time: '18:00' },
   },
+  custom: {
+    enabled: false,
+    title: '',
+    message: '',
+    time: '12:00',
+  },
 }
 
 export const JOURNAL_FONTS = [
@@ -661,10 +667,19 @@ export function normalizeNotifications(rawNotif) {
       time,
     }
   })
+  const rawCustom = rawNotif.custom && typeof rawNotif.custom === 'object' ? rawNotif.custom : {}
+  const customTime = typeof rawCustom.time === 'string' && /^\d{2}:\d{2}$/.test(rawCustom.time) ? rawCustom.time : defaultNotifications.custom.time
+  const custom = {
+    enabled: Boolean(rawCustom.enabled),
+    title: typeof rawCustom.title === 'string' ? rawCustom.title.slice(0, 60) : '',
+    message: typeof rawCustom.message === 'string' ? rawCustom.message.slice(0, 140) : '',
+    time: customTime,
+  }
   return {
     enabled: Boolean(rawNotif.enabled),
     permissionAsked: Boolean(rawNotif.permissionAsked),
     categories,
+    custom,
   }
 }
 

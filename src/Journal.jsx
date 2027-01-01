@@ -7,7 +7,7 @@ import {
 import {
   calcSleepMinutes, dateKey, defaultJournal, formatDuration, formatTime12h,
   habitHasStarted, JOURNAL_FONTS, JOURNAL_INKS, JOURNAL_PAPERS, JOURNAL_SIZES,
-  JOURNAL_STICKERS, JOURNAL_TEMPLATES, JOURNAL_THEMES,
+  JOURNAL_TEMPLATES, JOURNAL_THEMES,
 } from './data.js'
 
 const MIN_DATE = '2027-01-01'
@@ -345,7 +345,8 @@ export default function JournalPage({
   const [tagInput, setTagInput] = useState('')
   const [styleOpen, setStyleOpen] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
-  const [stickerOpen, setStickerOpen] = useState(false)
+  const [defaultSaved, setDefaultSaved] = useState(false)
+  const defaultSavedTimerRef = useRef(null)
   const [photoUrls, setPhotoUrls] = useState({})
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState('')
@@ -555,6 +556,7 @@ export default function JournalPage({
       flushNow()
       window.clearTimeout(flipTimerRef.current)
       window.clearTimeout(notesTimerRef.current)
+      window.clearTimeout(defaultSavedTimerRef.current)
     }
   }, [flushSave, commitNotes])
 
@@ -678,7 +680,12 @@ export default function JournalPage({
       },
     }))
     if (result && result.ok === false) { setSaveState('error'); setSaveErr(result.error) }
-    else setSaveState('saved')
+    else {
+      setSaveState('saved')
+      setDefaultSaved(true)
+      window.clearTimeout(defaultSavedTimerRef.current)
+      defaultSavedTimerRef.current = window.setTimeout(() => setDefaultSaved(false), 2000)
+    }
   }
 
   const handleThemeSelect = (themeId) => {
@@ -1057,22 +1064,29 @@ export default function JournalPage({
     </div>}
 
     {/* Writing Style Popover */}
-    {styleOpen && <section className="j-drawer no-print" aria-label="Writing style">
+    {styleOpen && <section className="j-drawer j-style-drawer no-print" aria-label="Writing style">
       <div className="j-style-group">
-        <label htmlFor="j-font-select">Font</label>
-        <select id="j-font-select" value={activeFont.id} style={{ fontFamily: activeFont.family }} onChange={(e) => patchDraft({ font: e.target.value })}>
-          {JOURNAL_FONTS.map((f) => <option key={f.id} value={f.id} style={{ fontFamily: f.family }}>{f.label}</option>)}
-        </select>
-        <div className="j-font-chips" role="group" aria-label="Preview fonts">
+        <div className="j-style-top-head">
+          <div className="j-style-kicker-row">
+            <span>Font</span>
+            <span className="j-active-font-pill" style={{ fontFamily: activeFont.family }}>{activeFont.label}</span>
+          </div>
+          <button type="button" className={`j-default-btn ${defaultSaved ? 'is-saved' : ''}`} onClick={handleSetDefaultStyle}>
+            <Check size={13} /> {defaultSaved ? 'Saved as default' : 'Set as my default'}
+          </button>
+        </div>
+        <div className="j-font-chips" role="radiogroup" aria-label="Choose font">
           {JOURNAL_FONTS.map((f) => (
-            <button key={f.id} type="button" className={`j-font-chip ${activeFont.id === f.id ? 'selected' : ''}`} style={{ fontFamily: f.family }} onClick={() => patchDraft({ font: f.id })}>
+            <button key={f.id} type="button" role="radio" aria-checked={activeFont.id === f.id} className={`j-font-chip ${activeFont.id === f.id ? 'selected' : ''}`} style={{ fontFamily: f.family }} onClick={() => patchDraft({ font: f.id })}>
               {f.label}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="j-style-row">
+      <div className="j-style-divider" aria-hidden="true" />
+
+      <div className="j-style-grid">
         <div className="j-style-group">
           <span>Size</span>
           <div className="j-seg" role="radiogroup" aria-label="Text size">
@@ -1094,9 +1108,7 @@ export default function JournalPage({
             ))}
           </div>
         </div>
-      </div>
 
-      <div className="j-style-row">
         <div className="j-style-group">
           <span>Ink — {activeInk.name}</span>
           <div className="j-ink-row" role="radiogroup" aria-label="Ink colour">
@@ -1116,31 +1128,27 @@ export default function JournalPage({
           </div>
         </div>
 
-        <button type="button" className="button-quiet outlined j-default-btn" onClick={handleSetDefaultStyle}>
-          <Check size={13} /> Set as my default
-        </button>
-      </div>
-
-      <div className="j-style-group">
-        <span>Page templates</span>
-        <div className="j-template-row" role="group" aria-label="Apply journal template">
-          {JOURNAL_TEMPLATES.map((tpl) => (
-            <button
-              key={tpl.id}
-              type="button"
-              className="j-font-chip j-template-chip"
-              onClick={() => {
-                if (draft.body.trim() && tpl.body && !window.confirm(`Append the “${tpl.label}” template to today’s page?`)) return
-                patchDraft({
-                  title: draft.title.trim() ? draft.title : tpl.title,
-                  body: tpl.body ? (draft.body.trim() ? `${draft.body.trim()}\n\n${tpl.body}` : tpl.body) : draft.body,
-                })
-                setStyleOpen(false)
-              }}
-            >
-              {tpl.label}
-            </button>
-          ))}
+        <div className="j-style-group">
+          <span>Page templates</span>
+          <div className="j-template-row" role="group" aria-label="Apply journal template">
+            {JOURNAL_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                className="j-font-chip j-template-chip"
+                onClick={() => {
+                  if (draft.body.trim() && tpl.body && !window.confirm(`Append the “${tpl.label}” template to today’s page?`)) return
+                  patchDraft({
+                    title: draft.title.trim() ? draft.title : tpl.title,
+                    body: tpl.body ? (draft.body.trim() ? `${draft.body.trim()}\n\n${tpl.body}` : tpl.body) : draft.body,
+                  })
+                  setStyleOpen(false)
+                }}
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </section>}
@@ -1410,21 +1418,6 @@ export default function JournalPage({
               spellCheck
             />
 
-            {/* Stickers stamped on this page */}
-            {draft.stickers.length > 0 && <div className="j-stickers-on-page" aria-label="Page stickers">
-              {draft.stickers.map((st, idx) => (
-                <button
-                  key={`${st}-${idx}`}
-                  type="button"
-                  className="j-sticker-stamp"
-                  title="Click to remove sticker"
-                  onClick={() => patchDraft({ stickers: draft.stickers.filter((_, i) => i !== idx) })}
-                >
-                  {st}
-                </button>
-              ))}
-            </div>}
-
             {/* Photos (device-only IndexedDB, max 2) */}
             {(draft.photoIds.length > 0 || photoError) && <div className={`j-photos-row layout-${draft.photoLayout || 'polaroid'}`}>
               {draft.photoIds.map((id) => (
@@ -1454,36 +1447,13 @@ export default function JournalPage({
               {photoError && <small className="j-photo-err">{photoError}</small>}
             </div>}
 
-            {stickerOpen && <div className="j-sticker-picker" role="group" aria-label="Add a decorative sticker">
-              {JOURNAL_STICKERS.map((emoji) => {
-                const count = draft.stickers.filter((s) => s === emoji).length
-                return (
-                  <button
-                    key={emoji}
-                    type="button"
-                    className={count > 0 ? 'selected' : ''}
-                    disabled={draft.stickers.length >= 6}
-                    onClick={() => {
-                      if (draft.stickers.length < 6) patchDraft({ stickers: [...draft.stickers, emoji] })
-                    }}
-                    aria-label={`Add ${emoji} sticker`}
-                  >
-                    {emoji}
-                  </button>
-                )
-              })}
-            </div>}
-
-            {/* Tags, stickers & photo attach bar */}
+            {/* Tags & photo attach bar */}
             <div className="j-meta-bar">
               <form className="j-tag-form" onSubmit={addTag}>
                 <Tag size={12} />
                 <input type="text" value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="Add tag…" maxLength={28} aria-label="Add tag" />
               </form>
               <div className="j-meta-btns">
-                <button type="button" className={`j-icon-pill ${stickerOpen ? 'active' : ''}`} onClick={() => setStickerOpen((v) => !v)} aria-expanded={stickerOpen} aria-label="Toggle stickers">
-                  <span>✨ {draft.stickers.length}/6</span>
-                </button>
                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
                 <button type="button" className="j-icon-pill" disabled={photoBusy || draft.photoIds.length >= 2} onClick={() => fileRef.current?.click()} aria-label="Add photo (device only)">
                   <ImagePlus size={12} /> <span>{photoBusy ? '…' : `${draft.photoIds.length}/2`}</span>

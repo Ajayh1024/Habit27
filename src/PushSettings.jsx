@@ -60,6 +60,20 @@ export default function PushSettings({ notifications, onChange }) {
     })
   }
 
+  const customCfg = {
+    enabled: Boolean(safe.custom?.enabled),
+    title: safe.custom?.title || '',
+    message: safe.custom?.message || '',
+    time: safe.custom?.time || '12:00',
+  }
+
+  const updateCustom = (patch) => {
+    onChange({
+      ...safe,
+      custom: { ...customCfg, ...patch },
+    })
+  }
+
   const handleTest = async () => {
     setTestBusy(true)
     if (support.permission !== 'granted') {
@@ -129,6 +143,37 @@ export default function PushSettings({ notifications, onChange }) {
             </div>
           )
         })}
+      </div>
+
+      <div className={`push-custom-card ${customCfg.enabled ? 'on' : ''}`}>
+        <div className="push-cat-row push-custom-head">
+          <label className="push-cat-check">
+            <input type="checkbox" checked={customCfg.enabled} onChange={() => updateCustom({ enabled: !customCfg.enabled })} />
+            <span>
+              <b>Custom notification</b>
+              <small>Set your own daily title, message &amp; time</small>
+            </span>
+          </label>
+          <input type="time" value={customCfg.time} aria-label="Custom notification time" onChange={(e) => updateCustom({ time: e.target.value })} />
+        </div>
+        <div className="push-custom-fields">
+          <input
+            type="text"
+            value={customCfg.title}
+            maxLength={60}
+            placeholder="Title (e.g. Drink water)"
+            aria-label="Custom notification title"
+            onChange={(e) => updateCustom({ title: e.target.value })}
+          />
+          <input
+            type="text"
+            value={customCfg.message}
+            maxLength={140}
+            placeholder="Message (optional)"
+            aria-label="Custom notification message"
+            onChange={(e) => updateCustom({ message: e.target.value })}
+          />
+        </div>
       </div>
 
       <div className="push-actions-row">

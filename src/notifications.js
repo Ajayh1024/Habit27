@@ -154,6 +154,13 @@ export function checkDueReminders(data, now = new Date()) {
     }
   })
 
+  // Custom daily reminder
+  if (notif.custom?.enabled && notif.custom.time === hhmm) {
+    const customTitle = notif.custom.title?.trim() || 'HABIT27 reminder'
+    const customBody = notif.custom.message?.trim() || 'Your custom daily reminder.'
+    maybeFire('custom', customTitle, customBody, 'dashboard')
+  }
+
   // Timed planner events alert 10 minutes before start time
   if (notif.categories?.planner?.enabled) {
     const plus10 = new Date(now.getTime() + 10 * 60000)

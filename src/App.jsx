@@ -9,14 +9,14 @@ import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { calcSleepMinutes, countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, defaultNotifications, defaultPlanner, formatDuration, formatINR, formatTime12h, getStreak, habitHasStarted, isHabitScheduledOn, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
+import { calcSleepMinutes, countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, defaultNotifications, defaultPlanner, formatDuration, formatINR, formatTime12h, getStreak, habitHasStarted, isHabitScheduledOn, loadData, monthlyStats, normalizeData, NOTIFICATION_TYPES, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
 import SleepTrackerPage, { SleepModal } from './SleepTracker.jsx'
 import MoneyTrackerPage from './MoneyTracker.jsx'
 import JournalPage from './Journal.jsx'
 import LifePlannerPage from './LifePlanner.jsx'
 import SectionSkeleton from './Skeletons.jsx'
 import PushSettings from './PushSettings.jsx'
-import { checkDueReminders } from './notifications.js'
+import { checkDueReminders, getNotificationSupport } from './notifications.js'
 import './journal.css'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -2645,6 +2645,7 @@ function SettingsModal({ settings, notifications, onChangeNotifications, onClose
   const [displayName, setDisplayName] = useState(settings.displayName || 'Ajay Hiremath')
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName || 'Personal workspace')
   const [saved, setSaved] = useState(false)
+  const [panel, setPanel] = useState('main') // 'main' | 'notifications'
   const [syncStatus, setSyncStatus] = useState(() => (typeof window !== 'undefined' && window.__habit27SyncStatus) || { state: 'local', email: '', lastSyncedAt: null, error: '' })
   useEffect(() => {
     const onStatus = (event) => setSyncStatus(event.detail)
@@ -2668,9 +2669,43 @@ function SettingsModal({ settings, notifications, onChangeNotifications, onClose
           ? (syncStatus.error || 'Will retry automatically.')
           : 'Saved automatically on this device'
   const activeTheme = ['dark', 'spiderman'].includes(settings.theme) ? settings.theme : 'light'
+  const safeNotif = notifications || defaultNotifications
+  const notifSupport = getNotificationSupport()
+  const activeNotifCount = NOTIFICATION_TYPES.filter((t) => safeNotif.categories?.[t.id]?.enabled).length + (safeNotif.custom?.enabled ? 1 : 0)
+  const notifBadge = !notifSupport.supported
+    ? 'UNSUPPORTED'
+    : notifSupport.permission === 'denied'
+      ? 'BLOCKED'
+      : safeNotif.enabled && notifSupport.permission === 'granted'
+        ? 'ACTIVE'
+        : 'OFF'
+  const notifSummary = notifBadge === 'ACTIVE'
+    ? `${activeNotifCount} ${activeNotifCount === 1 ? 'reminder' : 'reminders'} on`
+    : notifBadge === 'BLOCKED'
+      ? 'Blocked in browser settings'
+      : notifBadge === 'UNSUPPORTED'
+        ? 'Not supported on this browser'
+        : 'Tap to configure reminders & custom alert'
   function saveProfile() {
     onSaveProfile({ displayName: displayName.trim() || 'Ajay Hiremath', workspaceName: workspaceName.trim() || 'Personal workspace' })
     setSaved(true)
+  }
+  if (panel === 'notifications') {
+    return <ModalShell onClose={onClose}><div className="modal-content">
+      <div className="modal-header">
+        <div>
+          <button type="button" className="settings-back-btn" onClick={() => setPanel('main')}><ArrowLeft size={13} /> Back to settings</button>
+          <h2>Notifications</h2>
+        </div>
+        <button className="modal-close" aria-label="Close modal" onClick={onClose}><X size={17} /></button>
+      </div>
+      <p className="modal-intro">Manage browser &amp; push reminders or set your own custom daily notification.</p>
+      <PushSettings notifications={notifications} onChange={onChangeNotifications} />
+      <div className="settings-notif-footer">
+        <button type="button" className="button-quiet outlined" onClick={() => setPanel('main')}><ArrowLeft size={13} /> Back</button>
+        <button type="button" className="modal-done" onClick={onClose}>Done</button>
+      </div>
+    </div></ModalShell>
   }
   return <ModalShell onClose={onClose}><div className="modal-content"><div className="modal-header"><div><span className="section-kicker">HABIT27</span><h2>Your settings</h2></div><button className="modal-close" onClick={onClose}><X size={17} /></button></div><p className="modal-intro">Manage your personal workspace and the account that keeps your progress in sync.</p>
     <div className="profile-editor"><div className="profile-editor-heading"><span className="section-kicker">PROFILE</span>{saved && <span className="profile-saved"><Check size={11} /> Saved</span>}</div><label className="form-label">Your name<input value={displayName} onChange={(event) => { setDisplayName(event.target.value); setSaved(false) }} placeholder="Your name" maxLength={40} /></label><label className="form-label">Workspace name<input value={workspaceName} onChange={(event) => { setWorkspaceName(event.target.value); setSaved(false) }} placeholder="Workspace name" maxLength={40} /></label><button className="button-primary profile-save" onClick={saveProfile}>Save profile <Check size={14} /></button></div>
@@ -2688,7 +2723,14 @@ function SettingsModal({ settings, notifications, onChangeNotifications, onClose
         </button>)}
       </div>
     </div>
-    <PushSettings notifications={notifications} onChange={onChangeNotifications} />
+    <button type="button" className="settings-info account-settings-link settings-notif-btn" onClick={() => setPanel('notifications')}>
+      <span><Bell size={17} /></span>
+      <div><b>Notifications</b><small>{notifSummary}</small></div>
+      <div className="settings-notif-right">
+        <span className={`push-status-pill s-${notifBadge.toLowerCase()}`}>{notifBadge}</span>
+        <span className="account-link-label">OPEN <ArrowRight size={12} /></span>
+      </div>
+    </button>
     <a className="settings-info account-settings-link" href="/account"><span><Cloud size={17} /></span><div><b>Email account</b><small>{syncStatus.email || 'View the email linked to your tracker or sign out.'}</small></div><span className="account-link-label">OPEN <ArrowRight size={12} /></span></a>
     <div className={`settings-info sync-status-row sync-${syncStatus.state}`}><span><Settings2 size={17} /></span><div><b>Cloud &amp; local sync</b><small>{syncDetail}</small></div><div className="sync-status-actions"><span className="saved-pill"><i /> {syncLabel}</span>{syncStatus.state !== 'local' && <button type="button" className="sync-now-btn" disabled={syncStatus.state === 'syncing'} onClick={() => window.dispatchEvent(new CustomEvent(SYNC_NOW_EVENT))}>Sync now</button>}</div></div><button className="modal-done" onClick={onClose}>Done</button></div></ModalShell>
 }
