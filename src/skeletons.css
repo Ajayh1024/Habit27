@@ -1,0 +1,80 @@
+/* ============================================================
+   HABIT27 — Section-Specific Loading Skeletons & Shimmer
+   ============================================================ */
+
+@keyframes sk-shimmer {
+  0% { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+@keyframes sk-fade-in {
+  from { opacity: 0.55; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sk-box {
+  border-radius: 12px;
+  border: 1px solid rgba(52, 120, 88, 0.08);
+  background: linear-gradient(90deg, #edf0ea 25%, #f7f8f5 50%, #edf0ea 75%);
+  background-size: 220% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+}
+:root[data-theme='dark'] .sk-box {
+  border-color: #282b29;
+  background: linear-gradient(90deg, #171a18 25%, #222623 50%, #171a18 75%);
+  background-size: 220% 100%;
+}
+:root[data-theme='spiderman'] .sk-box {
+  border-color: #21305c;
+  background: linear-gradient(90deg, #0f162e 25%, #19244a 50%, #0f162e 75%);
+  background-size: 220% 100%;
+}
+
+.sk-app-boot { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; background: var(--cream); }
+.sk-sidebar { padding: 24px 18px; display: grid; align-content: start; gap: 12px; border-right: 1px solid var(--line); }
+.sk-logo { height: 34px; width: 132px; margin-bottom: 12px; }
+.sk-nav { height: 34px; width: 100%; }
+.sk-main { padding: 0 36px 36px; display: grid; align-content: start; gap: 22px; }
+.sk-topbar { height: 64px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.sk-line.short { height: 14px; width: 92px; }
+.sk-line.med { height: 16px; width: 170px; }
+.sk-pill { height: 32px; width: 150px; border-radius: 999px; }
+
+.sk-section { display: grid; gap: 14px; }
+.sk-bento-top { display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; }
+.sk-hero { height: 270px; }
+.sk-dash-cols { display: grid; grid-template-columns: 1.75fr 1fr; gap: 14px; }
+.sk-stack { display: grid; gap: 14px; }
+.sk-shelf { height: 260px; }
+.sk-stage { height: 340px; border-radius: 16px; }
+.sk-bar { height: 62px; }
+.sk-book-sk { height: 420px; }
+.sk-tall-card { height: 340px; }
+.sk-med-card { height: 165px; }
+.sk-kpi { height: 104px; }
+.sk-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.sk-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.sk-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+.page-section-reveal { animation: sk-fade-in .22s ease both; }
+
+/* Inline loading spinner for async buttons */
+@keyframes h27-spin { to { transform: rotate(360deg); } }
+.h27-spinner {
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  display: inline-block;
+  animation: h27-spin .65s linear infinite;
+}
+
+@media (max-width: 960px) {
+  .sk-app-boot { grid-template-columns: 1fr; }
+  .sk-sidebar { display: none; }
+  .sk-main { padding: 0 16px 24px; }
+  .sk-bento-top, .sk-dash-cols, .sk-grid-3 { grid-template-columns: 1fr; }
+  .sk-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk-box, .page-section-reveal, .h27-spinner { animation: none !important; }
+}

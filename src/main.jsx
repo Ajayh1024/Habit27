@@ -4,8 +4,15 @@ import App from './App.jsx'
 import AccountPage from './cloud/AccountPage.jsx'
 import CloudSyncBridge from './cloud/CloudSyncBridge.jsx'
 import { supabase, supabaseConfigured } from './cloud/supabase.js'
+import { AppBootSkeleton } from './Skeletons.jsx'
+import { registerServiceWorker } from './notifications.js'
 import './styles.css'
 import './cloud/standalone.css'
+
+// Register Service Worker quietly for real browser push & notification actions
+if (typeof window !== 'undefined') {
+  registerServiceWorker().catch(() => {})
+}
 
 function AuthenticatedApp() {
   const [session, setSession] = useState(null)
@@ -35,7 +42,7 @@ function AuthenticatedApp() {
   }, [])
 
   if (!supabaseConfigured) return <><App /><CloudSyncBridge /></>
-  if (!ready) return <main className="account-loading">Loading your HABIT27 account…</main>
+  if (!ready) return <AppBootSkeleton />
   return session ? <><App /><CloudSyncBridge /></> : <AccountPage />
 }
 

@@ -7,7 +7,7 @@ import {
 import {
   calcSleepMinutes, dateKey, defaultJournal, formatDuration, formatTime12h,
   habitHasStarted, JOURNAL_FONTS, JOURNAL_INKS, JOURNAL_PAPERS, JOURNAL_SIZES,
-  JOURNAL_THEMES,
+  JOURNAL_STICKERS, JOURNAL_TEMPLATES, JOURNAL_THEMES,
 } from './data.js'
 
 const MIN_DATE = '2027-01-01'
@@ -24,7 +24,10 @@ const STICKY_COLORS = [
 
 const THEME_CONTRAST = {
   sage: { text: '#16211a', muted: '#3b4b40', accentText: '#1c5338', coverText: '#ffffff', coverYear: '#ffebb8', rule: 'rgba(28, 66, 46, 0.24)', surface: 'rgba(52, 120, 88, 0.08)' },
+  matcha: { text: '#192616', muted: '#3f523a', accentText: '#2c5425', coverText: '#ffffff', coverYear: '#eff5d8', rule: 'rgba(62, 92, 56, 0.24)', surface: 'rgba(82, 115, 77, 0.09)' },
+  terracotta: { text: '#2e1a12', muted: '#5f3f31', accentText: '#873d29', coverText: '#ffffff', coverYear: '#ffe7d4', rule: 'rgba(135, 61, 41, 0.24)', surface: 'rgba(168, 85, 63, 0.09)' },
   night: { text: '#f5f8f5', muted: '#ccd6cf', accentText: '#a5e0ae', coverText: '#ffffff', coverYear: '#b7f0b8', rule: 'rgba(255, 255, 255, 0.2)', surface: 'rgba(255, 255, 255, 0.08)' },
+  plum: { text: '#f5effa', muted: '#d2c2df', accentText: '#d4b2ee', coverText: '#ffffff', coverYear: '#ebd8ff', rule: 'rgba(212, 178, 238, 0.24)', surface: 'rgba(196, 158, 224, 0.11)' },
   web: { text: '#f7f9ff', muted: '#d2def8', accentText: '#9cc8ff', coverText: '#ffffff', coverYear: '#ffea9e', rule: 'rgba(186, 210, 255, 0.24)', surface: 'rgba(130, 168, 255, 0.13)' },
   vintage: { text: '#241508', muted: '#4d361d', accentText: '#5e361b', coverText: '#fffaf0', coverYear: '#ffe49c', rule: 'rgba(92, 54, 24, 0.26)', surface: 'rgba(107, 66, 38, 0.09)' },
   blossom: { text: '#29131c', muted: '#593645', accentText: '#7c3352', coverText: '#ffffff', coverYear: '#ffe5dc', rule: 'rgba(124, 51, 82, 0.24)', surface: 'rgba(179, 130, 155, 0.11)' },
@@ -201,6 +204,7 @@ function emptyEntry() {
     tags: [],
     stickers: [],
     photoIds: [],
+    photoLayout: 'polaroid',
     bookmark: false,
     favorite: false,
     font: '',
@@ -341,6 +345,7 @@ export default function JournalPage({
   const [tagInput, setTagInput] = useState('')
   const [styleOpen, setStyleOpen] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
+  const [stickerOpen, setStickerOpen] = useState(false)
   const [photoUrls, setPhotoUrls] = useState({})
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState('')
@@ -1115,6 +1120,29 @@ export default function JournalPage({
           <Check size={13} /> Set as my default
         </button>
       </div>
+
+      <div className="j-style-group">
+        <span>Page templates</span>
+        <div className="j-template-row" role="group" aria-label="Apply journal template">
+          {JOURNAL_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.id}
+              type="button"
+              className="j-font-chip j-template-chip"
+              onClick={() => {
+                if (draft.body.trim() && tpl.body && !window.confirm(`Append the “${tpl.label}” template to today’s page?`)) return
+                patchDraft({
+                  title: draft.title.trim() ? draft.title : tpl.title,
+                  body: tpl.body ? (draft.body.trim() ? `${draft.body.trim()}\n\n${tpl.body}` : tpl.body) : draft.body,
+                })
+                setStyleOpen(false)
+              }}
+            >
+              {tpl.label}
+            </button>
+          ))}
+        </div>
+      </div>
     </section>}
 
     {/* Theme Picker Popover */}
@@ -1382,8 +1410,23 @@ export default function JournalPage({
               spellCheck
             />
 
+            {/* Stickers stamped on this page */}
+            {draft.stickers.length > 0 && <div className="j-stickers-on-page" aria-label="Page stickers">
+              {draft.stickers.map((st, idx) => (
+                <button
+                  key={`${st}-${idx}`}
+                  type="button"
+                  className="j-sticker-stamp"
+                  title="Click to remove sticker"
+                  onClick={() => patchDraft({ stickers: draft.stickers.filter((_, i) => i !== idx) })}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>}
+
             {/* Photos (device-only IndexedDB, max 2) */}
-            {(draft.photoIds.length > 0 || photoError) && <div className="j-photos-row">
+            {(draft.photoIds.length > 0 || photoError) && <div className={`j-photos-row layout-${draft.photoLayout || 'polaroid'}`}>
               {draft.photoIds.map((id) => (
                 <div className="j-photo-thumb" key={id}>
                   {photoUrls[id]
@@ -1392,16 +1435,55 @@ export default function JournalPage({
                   <button type="button" aria-label="Remove photo" onClick={() => removePhoto(id)}><X size={11} /></button>
                 </div>
               ))}
+              {draft.photoIds.length > 0 && (
+                <div className="j-layout-toggle" role="radiogroup" aria-label="Photo layout">
+                  {['polaroid', 'side', 'stack'].map((ly) => (
+                    <button
+                      key={ly}
+                      type="button"
+                      role="radio"
+                      aria-checked={(draft.photoLayout || 'polaroid') === ly}
+                      className={(draft.photoLayout || 'polaroid') === ly ? 'selected' : ''}
+                      onClick={() => patchDraft({ photoLayout: ly })}
+                    >
+                      {ly}
+                    </button>
+                  ))}
+                </div>
+              )}
               {photoError && <small className="j-photo-err">{photoError}</small>}
             </div>}
 
-            {/* Tags & photo attach bar */}
+            {stickerOpen && <div className="j-sticker-picker" role="group" aria-label="Add a decorative sticker">
+              {JOURNAL_STICKERS.map((emoji) => {
+                const count = draft.stickers.filter((s) => s === emoji).length
+                return (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={count > 0 ? 'selected' : ''}
+                    disabled={draft.stickers.length >= 6}
+                    onClick={() => {
+                      if (draft.stickers.length < 6) patchDraft({ stickers: [...draft.stickers, emoji] })
+                    }}
+                    aria-label={`Add ${emoji} sticker`}
+                  >
+                    {emoji}
+                  </button>
+                )
+              })}
+            </div>}
+
+            {/* Tags, stickers & photo attach bar */}
             <div className="j-meta-bar">
               <form className="j-tag-form" onSubmit={addTag}>
                 <Tag size={12} />
                 <input type="text" value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="Add tag…" maxLength={28} aria-label="Add tag" />
               </form>
               <div className="j-meta-btns">
+                <button type="button" className={`j-icon-pill ${stickerOpen ? 'active' : ''}`} onClick={() => setStickerOpen((v) => !v)} aria-expanded={stickerOpen} aria-label="Toggle stickers">
+                  <span>✨ {draft.stickers.length}/6</span>
+                </button>
                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
                 <button type="button" className="j-icon-pill" disabled={photoBusy || draft.photoIds.length >= 2} onClick={() => fileRef.current?.click()} aria-label="Add photo (device only)">
                   <ImagePlus size={12} /> <span>{photoBusy ? '…' : `${draft.photoIds.length}/2`}</span>

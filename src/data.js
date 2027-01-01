@@ -62,6 +62,12 @@ export const defaultSleepRoom = {
   frameOrientation: 'vertical',
   frameSize: 100,
   wallDecor: 'fairy-lights',
+  wallStyle: 'plaster',
+  floorStyle: 'oak',
+  bedStyle: 'linen',
+  deskStyle: 'study',
+  roomTheme: 'auto',
+  extras: ['plant', 'books'],
 }
 
 export const MONEY_INCOME_SOURCES = [
@@ -95,10 +101,71 @@ export const defaultMoney = {
   transactions: [],
   savingsGoals: [],
   loans: [],
+  recurring: [],
+  challenges: [],
   budgets: {
     monthlyLimit: 0,
     weeklyLimit: 0,
     categories: {},
+  },
+}
+
+export const PLANNER_CATEGORIES = ['Personal', 'Study', 'Work', 'Health', 'Family', 'Others']
+
+export const defaultPlanner = {
+  events: [],
+}
+
+export const defaultFocus = {
+  sessions: [],
+  prefs: {
+    focusMin: 25,
+    shortBreakMin: 5,
+    longBreakMin: 15,
+    dailyGoalMin: 120,
+    roomTheme: 'auto',
+    soundVolumes: {
+      rain: 0,
+      fireplace: 0,
+      forest: 0,
+      ocean: 0,
+      white: 0,
+    },
+  },
+}
+
+export const defaultLibraryMeta = {
+  dailyPagesGoal: 20,
+  weeklyPagesGoal: 140,
+  monthlyBooksGoal: 2,
+  quotes: [],
+  readingLogs: [],
+}
+
+export const defaultDashboardPrefs = {
+  hidden: [],
+  order: ['hero', 'routine', 'showcase'],
+}
+
+export const NOTIFICATION_TYPES = [
+  { id: 'habits', label: 'Habit completion', desc: 'Daily nudge for remaining habits', defaultTime: '20:00' },
+  { id: 'bedtime', label: 'Bedtime', desc: 'Wind-down reminder before sleep', defaultTime: '22:30' },
+  { id: 'wakeup', label: 'Wake-up', desc: 'Gentle morning start alert', defaultTime: '07:00' },
+  { id: 'planner', label: 'Planner events', desc: 'Alerts 10 min before scheduled events', defaultTime: '09:00' },
+  { id: 'reading', label: 'Reading goal', desc: 'Reminder to log your pages', defaultTime: '21:15' },
+  { id: 'tasks', label: 'Important tasks', desc: 'Deadlines & high-priority reminders', defaultTime: '18:00' },
+]
+
+export const defaultNotifications = {
+  enabled: false,
+  permissionAsked: false,
+  categories: {
+    habits: { enabled: true, time: '20:00' },
+    bedtime: { enabled: true, time: '22:30' },
+    wakeup: { enabled: false, time: '07:00' },
+    planner: { enabled: true, time: '09:00' },
+    reading: { enabled: true, time: '21:15' },
+    tasks: { enabled: true, time: '18:00' },
   },
 }
 
@@ -115,7 +182,7 @@ export const JOURNAL_FONTS = [
 ]
 
 export const JOURNAL_SIZES = ['small', 'medium', 'large']
-export const JOURNAL_PAPERS = ['ruled', 'dotted', 'grid', 'plain']
+export const JOURNAL_PAPERS = ['ruled', 'dotted', 'grid', 'plain', 'cornell', 'checklist']
 export const JOURNAL_INKS = [
   { name: 'Graphite', light: '#27342E', dark: '#E1E3E1' },
   { name: 'Forest', light: '#255B42', dark: '#A8D5AE' },
@@ -129,12 +196,22 @@ export const JOURNAL_INKS = [
 export const JOURNAL_THEMES = [
   { id: 'auto', label: 'Auto', paper: '#FDFCF7', cover: '#347858', accent: '#D89C6A', isDark: false },
   { id: 'sage', label: 'Sage', paper: '#FDFCF7', cover: '#347858', accent: '#D89C6A', isDark: false },
+  { id: 'matcha', label: 'Matcha', paper: '#F6FAF2', cover: '#52734D', accent: '#A8C686', isDark: false },
+  { id: 'terracotta', label: 'Terracotta', paper: '#FCF5EE', cover: '#A8553F', accent: '#E09F7D', isDark: false },
   { id: 'night', label: 'Night', paper: '#1B1D1C', cover: '#111312', accent: '#75AD7D', isDark: true },
+  { id: 'plum', label: 'Midnight Plum', paper: '#1E1826', cover: '#4A2B60', accent: '#C49EE0', isDark: true },
   { id: 'web', label: 'Web', paper: '#121A33', cover: '#E62429', accent: '#2A6BF2', isDark: true },
   { id: 'vintage', label: 'Vintage Leather', paper: '#F3E7CF', cover: '#6B4226', accent: '#B8893B', isDark: false },
   { id: 'blossom', label: 'Blossom', paper: '#FDF3F4', cover: '#B3829B', accent: '#D17D6B', isDark: false },
   { id: 'ocean', label: 'Ocean', paper: '#F2F8F9', cover: '#2F5D73', accent: '#7E9FA0', isDark: false },
 ]
+export const JOURNAL_TEMPLATES = [
+  { id: 'freewrite', label: 'Freewrite', title: '', body: '' },
+  { id: 'reflection', label: 'Daily Reflection', title: 'Daily reflection', body: 'Highlight of today:\n• \n\nWhat challenged me:\n• \n\nOne thing I learned:\n• \n\nTomorrow’s priority:\n• ' },
+  { id: 'study', label: 'Study Log', title: 'Study session log', body: 'Topic studied:\n• \n\nKey takeaways:\n• \n\nQuestions to revisit:\n• \n\nNext study step:\n• ' },
+  { id: 'goal', label: 'Goal Check-in', title: 'Goal check-in', body: 'Goal in focus:\n• \n\nProgress made today:\n• \n\nNext small action:\n• ' },
+]
+export const JOURNAL_STICKERS = ['✨', '🌿', '☕', '📚', '🌙', '🎯', '💛', '🔥', '🎵', '🌸']
 export const JOURNAL_MOODS = ['amazing', 'happy', 'calm', 'low', 'stressed']
 
 export const defaultJournal = {
@@ -172,10 +249,15 @@ const defaults = {
     { id: 'v6', title: 'Show up for my people', area: 'Relationships', description: 'Be present with family and friends.', affirmation: 'Time and attention are my best gifts.', imageUrl: '', done: false },
   ],
   books: defaultBooks,
+  libraryMeta: defaultLibraryMeta,
   sleepLogs: [],
   waterLogs: {},
   money: defaultMoney,
   journal: defaultJournal,
+  planner: defaultPlanner,
+  focus: defaultFocus,
+  dashboardPrefs: defaultDashboardPrefs,
+  notifications: defaultNotifications,
 }
 
 function normalizeSleepLogs(rawLogs) {
@@ -309,6 +391,43 @@ function normalizeMoney(rawMoney) {
     })
     .filter((item) => item.amount > 0)
 
+  const rawRecurring = Array.isArray(rawMoney.recurring) ? rawMoney.recurring : []
+  const validFreqs = ['weekly', 'monthly', 'yearly']
+  const recurring = rawRecurring
+    .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() && typeof item.title === 'string' && item.title.trim())
+    .map((item) => ({
+      id: item.id.trim(),
+      title: item.title.trim().slice(0, 80),
+      amount: normalizeAmount(item.amount),
+      category: MONEY_EXPENSE_CATEGORIES.includes(item.category) ? item.category : 'Other',
+      frequency: validFreqs.includes(item.frequency) ? item.frequency : 'monthly',
+      nextDue: typeof item.nextDue === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.nextDue) ? item.nextDue : '',
+      paymentMethod: validPayment(item.paymentMethod),
+      active: item.active !== false,
+    }))
+    .filter((item) => item.amount > 0)
+
+  const rawChallenges = Array.isArray(rawMoney.challenges) ? rawMoney.challenges : []
+  const challenges = rawChallenges
+    .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() && typeof item.name === 'string' && item.name.trim())
+    .map((item) => {
+      const totalSteps = Math.max(2, Math.min(60, Math.round(Number(item.totalSteps) || 14)))
+      const stepAmount = normalizeAmount(item.stepAmount)
+      const targetAmount = normalizeAmount(item.targetAmount) || stepAmount * totalSteps
+      const completedSteps = Array.isArray(item.completedSteps)
+        ? [...new Set(item.completedSteps.map((s) => Math.round(Number(s))).filter((s) => Number.isFinite(s) && s >= 0 && s < totalSteps))]
+        : []
+      return {
+        id: item.id.trim(),
+        name: item.name.trim().slice(0, 70),
+        targetAmount: targetAmount > 0 ? targetAmount : 500,
+        stepAmount: stepAmount > 0 ? stepAmount : Math.round((targetAmount || 500) / totalSteps),
+        totalSteps,
+        completedSteps,
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
+      }
+    })
+
   const rawBudgets = rawMoney.budgets && typeof rawMoney.budgets === 'object' ? rawMoney.budgets : {}
   const categories = {}
   if (rawBudgets.categories && typeof rawBudgets.categories === 'object') {
@@ -321,6 +440,8 @@ function normalizeMoney(rawMoney) {
     transactions,
     savingsGoals,
     loans,
+    recurring,
+    challenges,
     budgets: {
       monthlyLimit: normalizeAmount(rawBudgets.monthlyLimit),
       weeklyLimit: normalizeAmount(rawBudgets.weeklyLimit),
@@ -385,6 +506,7 @@ export function normalizeJournal(rawJournal) {
       size: JOURNAL_SIZES.includes(raw.size) ? raw.size : '',
       ink: validInks.includes(raw.ink) ? raw.ink : '',
       paper: JOURNAL_PAPERS.includes(raw.paper) ? raw.paper : '',
+      photoLayout: ['polaroid', 'side', 'stack'].includes(raw.photoLayout) ? raw.photoLayout : 'polaroid',
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
     }
   })
@@ -402,6 +524,148 @@ export function normalizeJournal(rawJournal) {
       .slice(0, 40)
     : []
   return { entries, prefs, notes }
+}
+
+export function normalizePlanner(rawPlanner) {
+  if (!rawPlanner || typeof rawPlanner !== 'object') return structuredClone(defaultPlanner)
+  const validKinds = ['event', 'task', 'appointment', 'reminder']
+  const validPriorities = ['low', 'medium', 'high']
+  const validRecurrence = ['none', 'daily', 'weekly', 'monthly']
+  const events = Array.isArray(rawPlanner.events)
+    ? rawPlanner.events
+      .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() && typeof item.title === 'string' && item.title.trim() && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
+      .map((item) => ({
+        id: item.id.trim(),
+        title: item.title.trim().slice(0, 100),
+        date: item.date,
+        time: typeof item.time === 'string' && /^\d{2}:\d{2}$/.test(item.time) ? item.time : '',
+        kind: validKinds.includes(item.kind) ? item.kind : 'task',
+        category: PLANNER_CATEGORIES.includes(item.category) ? item.category : 'Personal',
+        priority: validPriorities.includes(item.priority) ? item.priority : 'medium',
+        recurrence: validRecurrence.includes(item.recurrence) ? item.recurrence : 'none',
+        highlight: ['none', 'birthday', 'deadline', 'important'].includes(item.highlight) ? item.highlight : 'none',
+        description: typeof item.description === 'string' ? item.description.slice(0, 320) : '',
+        completed: Boolean(item.completed),
+        completedDates: Array.isArray(item.completedDates) ? item.completedDates.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 400) : [],
+        linkedHabitId: typeof item.linkedHabitId === 'string' ? item.linkedHabitId : '',
+        linkedGoalId: typeof item.linkedGoalId === 'string' ? item.linkedGoalId : '',
+      }))
+    : []
+  return { events }
+}
+
+export function normalizeFocus(rawFocus) {
+  if (!rawFocus || typeof rawFocus !== 'object') return structuredClone(defaultFocus)
+  const rawPrefs = rawFocus.prefs && typeof rawFocus.prefs === 'object' ? rawFocus.prefs : {}
+  const rawVols = rawPrefs.soundVolumes && typeof rawPrefs.soundVolumes === 'object' ? rawPrefs.soundVolumes : {}
+  const clampMin = (v, min, max, fallback) => {
+    const n = Math.round(Number(v))
+    return Number.isFinite(n) && n >= min && n <= max ? n : fallback
+  }
+  const clampVol = (v) => {
+    const n = Number(v)
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, Math.round(n * 100) / 100)) : 0
+  }
+  const sessions = Array.isArray(rawFocus.sessions)
+    ? rawFocus.sessions
+      .filter((s) => s && typeof s === 'object' && typeof s.id === 'string' && s.id.trim() && typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date))
+      .map((s) => ({
+        id: s.id.trim(),
+        date: s.date,
+        completedAt: typeof s.completedAt === 'string' ? s.completedAt : '',
+        durationMinutes: Math.max(1, Math.min(240, Math.round(Number(s.durationMinutes) || 25))),
+        task: typeof s.task === 'string' ? s.task.slice(0, 120) : '',
+        mode: s.mode === 'short' || s.mode === 'long' ? s.mode : 'focus',
+      }))
+      .slice(0, 1000)
+    : []
+  return {
+    sessions,
+    prefs: {
+      focusMin: clampMin(rawPrefs.focusMin, 5, 120, 25),
+      shortBreakMin: clampMin(rawPrefs.shortBreakMin, 1, 30, 5),
+      longBreakMin: clampMin(rawPrefs.longBreakMin, 5, 60, 15),
+      dailyGoalMin: clampMin(rawPrefs.dailyGoalMin, 15, 720, 120),
+      roomTheme: ['auto', 'day', 'night'].includes(rawPrefs.roomTheme) ? rawPrefs.roomTheme : 'auto',
+      soundVolumes: {
+        rain: clampVol(rawVols.rain),
+        fireplace: clampVol(rawVols.fireplace),
+        forest: clampVol(rawVols.forest),
+        ocean: clampVol(rawVols.ocean),
+        white: clampVol(rawVols.white),
+      },
+    },
+  }
+}
+
+export function normalizeLibraryMeta(rawMeta) {
+  if (!rawMeta || typeof rawMeta !== 'object') return structuredClone(defaultLibraryMeta)
+  const quotes = Array.isArray(rawMeta.quotes)
+    ? rawMeta.quotes
+      .filter((q) => q && typeof q === 'object' && typeof q.id === 'string' && q.id.trim() && typeof q.text === 'string' && q.text.trim())
+      .map((q) => ({
+        id: q.id.trim(),
+        text: q.text.trim().slice(0, 420),
+        bookId: typeof q.bookId === 'string' ? q.bookId : '',
+        bookTitle: typeof q.bookTitle === 'string' ? q.bookTitle.slice(0, 100) : '',
+        author: typeof q.author === 'string' ? q.author.slice(0, 80) : '',
+        page: Math.max(0, Math.round(Number(q.page) || 0)),
+        savedDate: typeof q.savedDate === 'string' ? q.savedDate : '',
+      }))
+      .slice(0, 300)
+    : []
+  const readingLogs = Array.isArray(rawMeta.readingLogs)
+    ? rawMeta.readingLogs
+      .filter((l) => l && typeof l === 'object' && typeof l.id === 'string' && l.id.trim() && typeof l.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.date))
+      .map((l) => ({
+        id: l.id.trim(),
+        date: l.date,
+        bookId: typeof l.bookId === 'string' ? l.bookId : '',
+        bookTitle: typeof l.bookTitle === 'string' ? l.bookTitle.slice(0, 100) : '',
+        minutes: Math.max(1, Math.min(600, Math.round(Number(l.minutes) || 0))),
+        pages: Math.max(0, Math.min(1000, Math.round(Number(l.pages) || 0))),
+      }))
+      .slice(0, 1000)
+    : []
+  return {
+    dailyPagesGoal: Math.max(5, Math.min(500, Math.round(Number(rawMeta.dailyPagesGoal) || 20))),
+    weeklyPagesGoal: Math.max(10, Math.min(3500, Math.round(Number(rawMeta.weeklyPagesGoal) || 140))),
+    monthlyBooksGoal: Math.max(1, Math.min(50, Math.round(Number(rawMeta.monthlyBooksGoal) || 2))),
+    quotes,
+    readingLogs,
+  }
+}
+
+export function normalizeDashboardPrefs(rawPrefs) {
+  const validWidgets = ['hero', 'routine', 'showcase']
+  if (!rawPrefs || typeof rawPrefs !== 'object') return structuredClone(defaultDashboardPrefs)
+  const hidden = Array.isArray(rawPrefs.hidden)
+    ? [...new Set(rawPrefs.hidden.filter((w) => validWidgets.includes(w)))]
+    : []
+  const orderInput = Array.isArray(rawPrefs.order)
+    ? rawPrefs.order.filter((w) => validWidgets.includes(w))
+    : []
+  const order = [...new Set([...orderInput, ...validWidgets])]
+  return { hidden, order }
+}
+
+export function normalizeNotifications(rawNotif) {
+  if (!rawNotif || typeof rawNotif !== 'object') return structuredClone(defaultNotifications)
+  const rawCats = rawNotif.categories && typeof rawNotif.categories === 'object' ? rawNotif.categories : {}
+  const categories = {}
+  NOTIFICATION_TYPES.forEach((t) => {
+    const item = rawCats[t.id]
+    const time = typeof item?.time === 'string' && /^\d{2}:\d{2}$/.test(item.time) ? item.time : t.defaultTime
+    categories[t.id] = {
+      enabled: item && typeof item.enabled === 'boolean' ? item.enabled : defaultNotifications.categories[t.id].enabled,
+      time,
+    }
+  })
+  return {
+    enabled: Boolean(rawNotif.enabled),
+    permissionAsked: Boolean(rawNotif.permissionAsked),
+    categories,
+  }
 }
 
 export function normalizeData(parsed) {
@@ -429,6 +693,12 @@ export function normalizeData(parsed) {
   room.frameSize = normalizeFrameSize(rawRoom.frameSize !== undefined ? rawRoom.frameSize : firstFrame?.size)
   const validDecor = ['minimal', 'fairy-lights', 'hanging-ivy', 'star-garland']
   room.wallDecor = validDecor.includes(rawRoom.wallDecor) ? rawRoom.wallDecor : defaultSleepRoom.wallDecor
+  room.wallStyle = ['plaster', 'paneling', 'sage', 'midnight'].includes(rawRoom.wallStyle) ? rawRoom.wallStyle : defaultSleepRoom.wallStyle
+  room.floorStyle = ['oak', 'walnut', 'rug', 'tile'].includes(rawRoom.floorStyle) ? rawRoom.floorStyle : defaultSleepRoom.floorStyle
+  room.bedStyle = ['linen', 'forest', 'navy', 'rose'].includes(rawRoom.bedStyle) ? rawRoom.bedStyle : defaultSleepRoom.bedStyle
+  room.deskStyle = ['study', 'nook', 'minimal'].includes(rawRoom.deskStyle) ? rawRoom.deskStyle : defaultSleepRoom.deskStyle
+  room.roomTheme = ['auto', 'warm', 'botanical', 'starlight', 'lofi'].includes(rawRoom.roomTheme) ? rawRoom.roomTheme : defaultSleepRoom.roomTheme
+  room.extras = Array.isArray(rawRoom.extras) ? [...new Set(rawRoom.extras.filter((x) => ['plant', 'books', 'cat', 'rug-accent'].includes(x)))] : structuredClone(defaultSleepRoom.extras)
   settings.sleepRoom = room
   const waterLogs = {}
   if (parsed.waterLogs && typeof parsed.waterLogs === 'object' && !Array.isArray(parsed.waterLogs)) {
@@ -445,10 +715,15 @@ export function normalizeData(parsed) {
     settings,
     visionBoard: Array.isArray(parsed.visionBoard) ? parsed.visionBoard : structuredClone(defaults.visionBoard),
     books: Array.isArray(parsed.books) ? parsed.books : structuredClone(defaultBooks),
+    libraryMeta: normalizeLibraryMeta(parsed.libraryMeta),
     sleepLogs: normalizeSleepLogs(parsed.sleepLogs),
     waterLogs,
     money: normalizeMoney(parsed.money),
     journal: normalizeJournal(parsed.journal),
+    planner: normalizePlanner(parsed.planner),
+    focus: normalizeFocus(parsed.focus),
+    dashboardPrefs: normalizeDashboardPrefs(parsed.dashboardPrefs),
+    notifications: normalizeNotifications(parsed.notifications),
   }
 }
 
@@ -515,6 +790,15 @@ export function freshDemoData(existingJournal = null) {
 
 export const dateKey = (year, month, day) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 export const habitHasStarted = (habit, key) => !habit.startDate || key >= habit.startDate
+export const isHabitScheduledOn = (habit, key) => {
+  if (!habitHasStarted(habit || {}, key)) return false
+  if (Array.isArray(habit?.scheduleDays) && habit.scheduleDays.length > 0 && habit.scheduleDays.length < 7) {
+    const [y, m, d] = key.split('-').map(Number)
+    const dow = new Date(y, m - 1, d).getDay()
+    return habit.scheduleDays.includes(dow)
+  }
+  return true
+}
 
 export function countHabitOpportunities(habits, year, month, throughDay) {
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`
@@ -549,16 +833,26 @@ export function monthlyStats(data, year, month) {
 
 export function getStreak(data, habitId, year = 2027, month = 0, day = 21) {
   const habit = data.habits.find((item) => item.id === habitId)
+  const recovery = new Set(Array.isArray(habit?.recoveryDates) ? habit.recoveryDates : [])
   const keys = []
   for (let monthIndex = 0; monthIndex <= month; monthIndex += 1) {
     const max = monthIndex === month ? day : new Date(year, monthIndex + 1, 0).getDate()
     for (let d = 1; d <= max; d += 1) keys.push(dateKey(year, monthIndex, d))
   }
+  const met = (k) => (data.records[k] || []).includes(habitId) || recovery.has(k)
   let current = 0
-  for (let i = keys.length - 1; i >= 0 && habitHasStarted(habit || {}, keys[i]) && (data.records[keys[i]] || []).includes(habitId); i -= 1) current += 1
+  for (let i = keys.length - 1; i >= 0; i -= 1) {
+    const k = keys[i]
+    if (!habitHasStarted(habit || {}, k)) break
+    if (!isHabitScheduledOn(habit, k)) continue
+    if (met(k)) current += 1
+    else break
+  }
   let longest = 0; let run = 0
   keys.forEach((key) => {
-    if (habitHasStarted(habit || {}, key) && (data.records[key] || []).includes(habitId)) { run += 1; longest = Math.max(longest, run) } else run = 0
+    if (!habitHasStarted(habit || {}, key)) return
+    if (!isHabitScheduledOn(habit, key)) return
+    if (met(key)) { run += 1; longest = Math.max(longest, run) } else run = 0
   })
   return { current, longest }
 }

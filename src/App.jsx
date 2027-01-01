@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
-  Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen,
-  Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud,
+  Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BarChart3, Bell, BookOpen,
+  CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud,
   Droplets, Flame, Grid2X2, GripVertical, Leaf, Minus, Moon, MoonStar, MoreHorizontal, NotebookPen, Pencil, Plus, RotateCcw, Settings2, Sparkles, Star, Sun, Sunrise, Sunset, Target,
   Trash2, TrendingUp, Wallet, X, Zap,
 } from 'lucide-react'
@@ -9,10 +9,14 @@ import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { calcSleepMinutes, countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, formatDuration, formatINR, formatTime12h, getStreak, habitHasStarted, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
+import { calcSleepMinutes, countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, defaultNotifications, defaultPlanner, formatDuration, formatINR, formatTime12h, getStreak, habitHasStarted, isHabitScheduledOn, loadData, monthlyStats, normalizeData, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
 import SleepTrackerPage, { SleepModal } from './SleepTracker.jsx'
 import MoneyTrackerPage from './MoneyTracker.jsx'
 import JournalPage from './Journal.jsx'
+import LifePlannerPage from './LifePlanner.jsx'
+import SectionSkeleton from './Skeletons.jsx'
+import PushSettings from './PushSettings.jsx'
+import { checkDueReminders } from './notifications.js'
 import './journal.css'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -29,6 +33,7 @@ const navItems = [
   { id: 'sleep', label: 'Sleep Tracker', icon: MoonStar },
   { id: 'money', label: 'Money Tracker', icon: Wallet },
   { id: 'journal', label: 'Journal', icon: NotebookPen },
+  { id: 'planner', label: 'Life Planner', icon: CalendarDays },
   { id: 'habits', label: 'My habits', icon: CheckCircle2 },
   { id: 'statistics', label: 'Statistics', icon: BarChart3 },
   { id: 'year', label: 'Year overview', icon: Activity },
@@ -128,7 +133,7 @@ function Sidebar({ view, setView, onSettings, onProfileClick, habitCount, displa
 }
 
 function Topbar({ view, month, setMonth, onSettings, today }) {
-  const title = { dashboard: 'Dashboard', library: 'Library', sleep: 'Sleep Tracker', money: 'Money Tracker', journal: 'Journal', habits: 'My habits', statistics: 'Statistics', year: 'Year overview' }[view]
+  const title = { dashboard: 'Dashboard', library: 'Library', sleep: 'Sleep Tracker', money: 'Money Tracker', journal: 'Journal', planner: 'Life Planner', habits: 'My habits', statistics: 'Statistics', year: 'Year overview' }[view]
   const currentYear = today.getFullYear()
   const currentMonth = today.getMonth()
   const currentDay = today.getDate()
@@ -161,6 +166,7 @@ function Intro({ view, month, stats, onAddHabit, onAddSleep }) {
     sleep: ['Rest well, rise steady.', 'Track your nightly rhythm and give your mind room to recover.'],
     money: ['Every rupee, accounted for.', 'A calm student money tracker for pocket money, UPI spends, and goals.'],
     journal: ['Write it down, keep it close.', 'A quiet hardcover space for your thoughts, gratitude, and 2027 story.'],
+    planner: ['Plan your days with calm.', 'Monthly, weekly, and daily schedule linked with your habits and goals.'],
   }[view]
   return <div className="page-intro">
     <div><div className="eyebrow"><span className="eyebrow-line" /> {view === 'year' ? 'YOUR 2027 IN REVIEW' : `${MONTHS[month].toUpperCase()} · 2027`}</div><h1>{copy[0]}</h1><p>{copy[1]}</p></div>
@@ -1268,84 +1274,99 @@ function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReord
   const PeriodIcon = heroPeriod === 'morning' ? Sunrise : heroPeriod === 'afternoon' ? Sun : heroPeriod === 'evening' ? Sunset : Moon
   const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
   const todayDay = today.getFullYear() === 2027 && today.getMonth() === month ? today.getDate() : null
-  const activeHabits = data.habits.filter((h) => h.active)
-  const todayDone = (data.records[todayKey] || []).filter((id) => activeHabits.some((h) => h.id === id)).length
-  const todayTarget = activeHabits.length
-  const todayPct = todayTarget ? percent(todayDone, todayTarget) : 0
   const greeting = heroPeriod === 'morning' ? 'Good morning' : heroPeriod === 'afternoon' ? 'Good afternoon' : heroPeriod === 'evening' ? 'Good evening' : 'Good night'
   const firstName = (data.settings?.displayName || 'Friend').trim().split(/\s+/)[0]
   const waterGoalMl = Number(data.settings?.waterGoalMl) || 3000
   const waterLogs = data.waterLogs || {}
-  const waterDaysHit7 = Array.from({ length: 7 }, (_, i) => {
-    const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)
-    return (Number(waterLogs[dateKey(dt.getFullYear(), dt.getMonth(), dt.getDate())]) || 0) >= waterGoalMl
-  }).filter(Boolean).length
   const checkedGoals = goals.filter((g) => g.done).length
+  const plannerEvents = data.planner?.events || []
+  const todayPlannedCount = plannerEvents.filter((e) => e.date === todayKey || (e.recurrence === 'daily' && e.date <= todayKey)).length
+  const todayPlannedDone = plannerEvents.filter((e) => (e.date === todayKey && e.completed) || (e.recurrence && e.recurrence !== 'none' && (e.completedDates || []).includes(todayKey))).length
+
+  const sections = {
+    hero: (
+      <section key="hero" className="dash-top-bento" aria-label="Dashboard overview and water tracker">
+        <div className={`dash-hero-card is-period-${heroPeriod}`}>
+          <HeroNatureBackdrop period={heroPeriod} />
+          <div className="dash-hero-top">
+            <span className="dash-hero-eyebrow"><span className="eyebrow-line" /> {MONTHS[month].toUpperCase()} · 2027</span>
+            <span className="dash-hero-greet"><PeriodIcon size={12} /> {greeting}, {firstName}</span>
+          </div>
+
+          <div className="dash-hero-mid">
+            <div className="dash-hero-copy">
+              <h1>A little better, every day.</h1>
+              <p>Your habits are the quiet architecture of your life.</p>
+            </div>
+            <div className="dash-hero-ring">
+              <Ring value={stats.rate} size={78} stroke={6} color="var(--dash-ring-fg, #347858)" track="var(--dash-ring-track, rgba(52, 120, 88, 0.14))">
+                <span className="dash-hero-ring-val">{stats.rate}%</span>
+              </Ring>
+              <small>Monthly rate</small>
+            </div>
+          </div>
+
+          <div className="dash-hero-stats">
+            <div className="dash-hstat"><b>{stats.completed}<span>/{stats.possible}</span></b><small>Check-ins</small></div>
+            <div className="dash-hstat"><b>{stats.activeHabits}</b><small>Active habits</small></div>
+            <div className="dash-hstat"><b>{stats.activeDays}<span>/{monthCount(2027, month)}</span></b><small>Days in motion</small></div>
+            <div className="dash-hstat"><b>{goals.length ? `${checkedGoals}/${goals.length}` : '0'}</b><small>Monthly goals</small></div>
+          </div>
+
+          <div className="dash-hero-actions">
+            <button type="button" className="button-primary dash-cta-main" onClick={onAddHabit}><Plus size={15} /> New habit</button>
+            <button type="button" className="dash-cta-ghost" onClick={() => setView('planner')}><CalendarDays size={14} /> Planner</button>
+            <button type="button" className="dash-cta-ghost" onClick={() => setView('journal')}><NotebookPen size={14} /> Journal</button>
+            <button type="button" className="dash-cta-ghost" onClick={() => setView('sleep')}><MoonStar size={14} /> Sleep</button>
+          </div>
+        </div>
+
+        <WaterTrackerCard
+          waterLogs={waterLogs}
+          waterGoalMl={waterGoalMl}
+          today={today}
+          onAdjustWater={onAdjustWater}
+          onSetWater={onSetWater}
+          onSaveWaterGoal={onSaveWaterGoal}
+        />
+      </section>
+    ),
+    routine: (
+      <div key="routine" className="dashboard-columns">
+        <div className="dashboard-main-column">
+          <TrackingGrid data={data} month={month} todayDay={todayDay} toggleCell={toggleCell} onEditHabit={onEditHabit} onReorderHabits={onReorderHabits} />
+        </div>
+        <div className="dashboard-side-column">
+          <GoalsCard goals={goals} month={month} {...goalHandlers} />
+          <WeekChart data={data} month={month} />
+        </div>
+      </div>
+    ),
+    showcase: (
+      <div key="showcase" className="dash-showcase-stack">
+        <DashboardShowcase data={data} today={today} setView={setView} />
+        <div className="dash-extra-duo is-single">
+          <button type="button" className="card dash-duo-card" onClick={() => setView('planner')}>
+            <span className="dash-spot-icon pln"><CalendarDays size={15} /></span>
+            <div className="dash-duo-body">
+              <b>Life Planner</b>
+              <small>{todayPlannedCount ? `${todayPlannedDone}/${todayPlannedCount} scheduled today` : 'No items scheduled today — plan your week'}</small>
+            </div>
+            <ArrowRight size={14} />
+          </button>
+        </div>
+      </div>
+    ),
+  }
 
   return <div className="dash-bento-page">
-    {/* Row 1: Redesigned Greeting Bento Hero + Live Water Drinking Record */}
-    <section className="dash-top-bento" aria-label="Dashboard overview and water tracker">
-      <div className={`dash-hero-card is-period-${heroPeriod}`}>
-        <HeroNatureBackdrop period={heroPeriod} />
-        <div className="dash-hero-top">
-          <span className="dash-hero-eyebrow"><span className="eyebrow-line" /> {MONTHS[month].toUpperCase()} · 2027</span>
-          <span className="dash-hero-greet"><PeriodIcon size={12} /> {greeting}, {firstName}</span>
-        </div>
-
-        <div className="dash-hero-mid">
-          <div className="dash-hero-copy">
-            <h1>A little better, every day.</h1>
-            <p>Your habits are the quiet architecture of your life.</p>
-          </div>
-          <div className="dash-hero-ring">
-            <Ring value={stats.rate} size={78} stroke={6} color="var(--dash-ring-fg, #347858)" track="var(--dash-ring-track, rgba(52, 120, 88, 0.14))">
-              <span className="dash-hero-ring-val">{stats.rate}%</span>
-            </Ring>
-            <small>Monthly rate</small>
-          </div>
-        </div>
-
-        <div className="dash-hero-stats">
-          <div className="dash-hstat"><b>{stats.completed}<span>/{stats.possible}</span></b><small>Check-ins</small></div>
-          <div className="dash-hstat"><b>{stats.activeHabits}</b><small>Active habits</small></div>
-          <div className="dash-hstat"><b>{stats.activeDays}<span>/{monthCount(2027, month)}</span></b><small>Days in motion</small></div>
-          <div className="dash-hstat"><b>{goals.length ? `${checkedGoals}/${goals.length}` : '0'}</b><small>Monthly goals</small></div>
-        </div>
-
-        <div className="dash-hero-actions">
-          <button type="button" className="button-primary dash-cta-main" onClick={onAddHabit}><Plus size={15} /> New habit</button>
-          <button type="button" className="dash-cta-ghost" onClick={() => setView('journal')}><NotebookPen size={14} /> Journal</button>
-          <button type="button" className="dash-cta-ghost" onClick={() => setView('sleep')}><MoonStar size={14} /> Sleep</button>
-        </div>
-      </div>
-
-      <WaterTrackerCard
-        waterLogs={waterLogs}
-        waterGoalMl={waterGoalMl}
-        today={today}
-        onAdjustWater={onAdjustWater}
-        onSetWater={onSetWater}
-        onSaveWaterGoal={onSaveWaterGoal}
-      />
-    </section>
-
-    {/* Row 2: Exact classic side-by-side layout — Daily rhythm (left) + Monthly goals & Weekly progress (right) */}
-    <div className="dashboard-columns">
-      <div className="dashboard-main-column">
-        <TrackingGrid data={data} month={month} todayDay={todayDay} toggleCell={toggleCell} onEditHabit={onEditHabit} onReorderHabits={onReorderHabits} />
-      </div>
-      <div className="dashboard-side-column">
-        <GoalsCard goals={goals} month={month} {...goalHandlers} />
-        <WeekChart data={data} month={month} />
-      </div>
-    </div>
-
-    {/* Row 3: Clean Library, Sleep Tracker & Journal cards */}
-    <DashboardShowcase data={data} today={today} setView={setView} />
+    {sections.hero}
+    {sections.routine}
+    {sections.showcase}
   </div>
 }
 
-function HabitsPage({ habits, onAdd, onEdit, onDelete, onReorder, onMove, data, month }) {
+function HabitsPage({ habits, onAdd, onEdit, onDelete, onReorder, onMove, onRecover, data, month, today }) {
   const [filter, setFilter] = useState('All habits')
   const [query, setQuery] = useState('')
   const [dragState, setDragState] = useState({ fromId: null, overId: null, after: false })
@@ -1355,6 +1376,9 @@ function HabitsPage({ habits, onAdd, onEdit, onDelete, onReorder, onMove, data, 
     setDragState(next)
   }
   const clearDrag = () => setDrag({ fromId: null, overId: null, after: false })
+  const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+  const yestDt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  const yestKey = dateKey(yestDt.getFullYear(), yestDt.getMonth(), yestDt.getDate())
 
   const startHandlePointerDrag = (event, habitId) => {
     if (event.pointerType === 'mouse') return
@@ -1395,10 +1419,20 @@ function HabitsPage({ habits, onAdd, onEdit, onDelete, onReorder, onMove, data, 
     <div className="habits-list">
       {shown.map((habit) => {
         const doneCount = Object.entries(data.records).filter(([key, ids]) => key.startsWith(`2027-${String(month + 1).padStart(2, '0')}`) && key >= (habit.startDate || '0000-00-00') && ids.includes(habit.id)).length
+        const opp = Math.max(1, countHabitOpportunities([habit], 2027, month, monthCoverage(data, month)))
+        const monthPct = Math.min(100, percent(doneCount, opp))
+        const weekDone = Array.from({ length: 7 }, (_, i) => {
+          const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)
+          return (data.records[dateKey(dt.getFullYear(), dt.getMonth(), dt.getDate())] || []).includes(habit.id)
+        }).filter(Boolean).length
         const streak = getStreak(data, habit.id, 2027, month, month === 0 ? 21 : 1).current
+        const missedYesterday = habit.active && isHabitScheduledOn(habit, yestKey) && !(data.records[yestKey] || []).includes(habit.id) && !(habit.recoveryDates || []).includes(yestKey)
         const isDragging = dragState.fromId === habit.id
         const isOver = dragState.overId === habit.id && dragState.fromId && dragState.fromId !== habit.id
         const dropClass = isOver ? (dragState.after ? 'drop-after' : 'drop-before') : ''
+        const scheduleLabel = Array.isArray(habit.scheduleDays) && habit.scheduleDays.length > 0 && habit.scheduleDays.length < 7
+          ? habit.scheduleDays.map((d) => DAY_LETTERS[d]).join('·')
+          : habit.frequency === 'daily' ? 'Every day' : `${habit.targetPerWeek} days / week`
         return <article
           data-habit-id={habit.id}
           draggable
@@ -1443,8 +1477,25 @@ function HabitsPage({ habits, onAdd, onEdit, onDelete, onReorder, onMove, data, 
             <GripVertical size={15} />
           </button>
           <div className="habit-card-mark" style={{ background: `${habit.color}19`, color: habit.color }}><HabitIcon category={habit.category} /></div>
-          <div className="habit-details"><div className="habit-title-line"><h3>{habit.name}</h3><span className={`status-tag ${habit.active ? 'active' : 'paused-tag'}`}>{habit.active ? 'Active' : 'Paused'}</span></div><p>{habit.description || 'A small commitment to your future self.'}</p><div className="habit-metadata"><span><i style={{ background: habit.color }} />{habit.category}</span><span><Clock3 size={13} />{habit.frequency === 'daily' ? 'Every day' : `${habit.targetPerWeek} days / week`}</span><span><Flame size={13} />{streak} day streak</span></div></div>
-          <div className="habit-month-count"><b>{doneCount}</b><span>this month</span></div><div className="habit-actions"><button onClick={() => onEdit(habit)} aria-label="Edit habit"><Settings2 size={16} /></button><button onClick={() => onDelete(habit)} aria-label="Delete habit"><Trash2 size={15} /></button></div>
+          <div className="habit-details">
+            <div className="habit-title-line"><h3>{habit.name}</h3><span className={`status-tag ${habit.active ? 'active' : 'paused-tag'}`}>{habit.active ? 'Active' : 'Paused'}</span></div>
+            <p>{habit.description || 'A small commitment to your future self.'}</p>
+            <div className="habit-metadata">
+              <span><i style={{ background: habit.color }} />{habit.category}</span>
+              <span><Clock3 size={13} />{scheduleLabel}</span>
+              {habit.reminderTime && <span><Bell size={12} />{formatTime12h(habit.reminderTime)}</span>}
+              <span><Flame size={13} />{streak} day streak</span>
+              <span>{weekDone}/7 this week</span>
+            </div>
+            <div className="habit-mini-prog"><i style={{ width: `${monthPct}%`, background: habit.color }} /></div>
+          </div>
+          <div className="habit-month-count">
+            <b>{doneCount}</b><span>this month</span>
+            {missedYesterday && onRecover && (
+              <button type="button" className="habit-recover-btn" title="Protect your streak for yesterday" onClick={() => onRecover(habit.id, yestKey)}>Recover</button>
+            )}
+          </div>
+          <div className="habit-actions"><button onClick={() => onEdit(habit)} aria-label="Edit habit"><Settings2 size={16} /></button><button onClick={() => onDelete(habit)} aria-label="Delete habit"><Trash2 size={15} /></button></div>
         </article>
       })}
       {!shown.length && <div className="empty-state"><CircleHelp size={22} /><b>No habits found</b><span>Try a different search or add a new habit.</span></div>}
@@ -1462,6 +1513,7 @@ function HabitIcon({ category }) {
 }
 
 function StatisticsPage({ data, stats, month }) {
+  const [insightTab, setInsightTab] = useState('overview')
   const habits = data.habits.filter((habit) => habit.active)
   const days = monthCount(2027, month)
   const daily = Array.from({ length: days }, (_, index) => {
@@ -1486,6 +1538,31 @@ function StatisticsPage({ data, stats, month }) {
   const top = byHabit[0]
   const strongestStreak = habits.reduce((best, habit) => Math.max(best, getStreak(data, habit.id, 2027, month, month === 0 ? 21 : 1).current), 0)
   const longestStreak = habits.reduce((best, habit) => Math.max(best, getStreak(data, habit.id, 2027, month, month === 0 ? 21 : 1).longest), 0)
+
+  // Cross-domain insights
+  const books = data.books || []
+  const pagesRead = books.reduce((s, b) => s + (Number(b.currentPage) || 0), 0)
+  const finishedBooks = books.filter((b) => b.status === 'finished').length
+  const sleepLogs = data.sleepLogs || []
+  const avgSleepMin = sleepLogs.length ? Math.round(sleepLogs.reduce((s, l) => s + (Number(l.durationMinutes) || calcSleepMinutes(l.bedtime, l.wakeTime)), 0) / sleepLogs.length) : 0
+  const moneyTx = data.money?.transactions || []
+  const moneyIn = moneyTx.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0)
+  const moneyOut = moneyTx.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0)
+  const moneySaved = (data.money?.savingsGoals || []).reduce((s, g) => s + (Number(g.savedAmount) || 0), 0)
+  const journalEntries = Object.keys(data.journal?.entries || {}).length
+  const achievements = [
+    { label: '7-Day Streak', earned: longestStreak >= 7, detail: `Best: ${longestStreak}d` },
+    { label: 'Book Finisher', earned: finishedBooks >= 1, detail: `${finishedBooks} finished` },
+    { label: 'Sleep Logged', earned: sleepLogs.length >= 3, detail: `${sleepLogs.length} nights` },
+    { label: 'Money Saver', earned: moneySaved > 0, detail: formatINR(moneySaved) },
+    { label: 'Storyteller', earned: journalEntries >= 3, detail: `${journalEntries} entries` },
+  ]
+  const comparisonData = [
+    { name: 'Habits', value: stats.rate, fill: '#347858' },
+    { name: 'Sleep', value: Math.min(100, percent(avgSleepMin, (Number(data.settings?.sleepGoalHours) || 8) * 60)), fill: '#5b7db8' },
+    { name: 'Reading', value: Math.min(100, percent(finishedBooks, Number(data.libraryMeta?.monthlyBooksGoal) || 2)), fill: '#c98e57' },
+  ]
+
   return <div className="stats-page">
     <div className="stats-summary-row">
       <div className="stats-highlight"><div className="highlight-orbit orbit-one" /><div className="highlight-orbit orbit-two" /><div className="highlight-content"><span className="section-kicker light-kicker">YOUR COMPLETION RATE</span><div className="highlight-rate">{stats.rate}<sup>%</sup></div><p>You’re building a rhythm that lasts.</p><div className="highlight-compare"><ArrowUpRight size={13} /> <b>4.2%</b><span>from last month</span></div></div><Ring value={stats.rate} size={96} stroke={7} color="#b9d3a9" track="#ffffff20"><span className="light-ring">{stats.rate}%</span></Ring></div>
@@ -1493,6 +1570,48 @@ function StatisticsPage({ data, stats, month }) {
       <div className="stat-small-card"><span className="small-stat-icon mint"><CheckCircle2 size={17} /></span><span className="small-stat-label">CHECK-INS LOGGED</span><b>{stats.completed}<small> / {stats.possible}</small></b><span className="small-stat-note">Every mark counts</span><div className="mini-progress"><i style={{ width: `${stats.rate}%` }} /></div></div>
       <div className="stat-small-card"><span className="small-stat-icon peach"><TrendingUp size={17} /></span><span className="small-stat-label">DAILY AVERAGE</span><b>{dailyAverage}<small>%</small></b><span className="small-stat-note">{top ? `Best: ${top.name}` : 'No check-ins yet'}</span><div className="mini-sparkline">{daily.slice(0, 14).map((item, i) => <i key={i} style={{ height: `${Math.max(5, item.value * .33)}px` }} />)}</div></div>
     </div>
+
+    <div className="stats-domain-tabs" role="tablist" aria-label="Life insight domain">
+      {['overview', 'life-balance', 'achievements'].map((id) => (
+        <button key={id} type="button" role="tab" aria-selected={insightTab === id} className={insightTab === id ? 'selected' : ''} onClick={() => setInsightTab(id)}>
+          {id === 'overview' ? 'Habits Overview' : id === 'life-balance' ? 'Reading, Sleep & Money' : 'Achievements'}
+        </button>
+      ))}
+    </div>
+
+    {insightTab === 'life-balance' && <section className="card stats-balance-card">
+      <div className="stats-life-kpis">
+        <div><small>READING</small><b>{pagesRead.toLocaleString()} pg</b><span>{finishedBooks} finished</span></div>
+        <div><small>SLEEP AVG</small><b>{avgSleepMin ? formatDuration(avgSleepMin) : '—'}</b><span>{sleepLogs.length} nights</span></div>
+        <div><small>MONEY</small><b>{formatINR(moneyIn - moneyOut)}</b><span>Saved {formatINR(moneySaved)}</span></div>
+      </div>
+      <div className="chart-area" style={{ height: 220 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={comparisonData} margin={{ top: 10, right: 12, left: 0, bottom: 2 }}>
+            <CartesianGrid vertical={false} stroke="#edf0eb" strokeDasharray="3 5" />
+            <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#8e9890', fontSize: 10 }} />
+            <YAxis width={36} domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fill: '#8e9890', fontSize: 9.5 }} tickFormatter={(v) => `${v}%`} />
+            <Tooltip content={<ChartTip suffix="% of goal" />} cursor={{ fill: 'rgba(52, 120, 88, 0.08)', radius: 6 }} />
+            <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={42}>
+              {comparisonData.map((entry) => <Cell key={entry.name} fill={entry.fill} />)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </section>}
+
+    {insightTab === 'achievements' && <section className="card stats-ach-card">
+      <div className="stats-ach-grid">
+        {achievements.map((a) => (
+          <div key={a.label} className={`stats-ach-badge ${a.earned ? 'earned' : ''}`}>
+            <Sparkles size={16} />
+            <b>{a.label}</b>
+            <small>{a.detail}</small>
+          </div>
+        ))}
+      </div>
+    </section>}
+
     <div className="stats-chart-grid">
       <section className="card stats-chart-card daily-chart-card"><div className="card-heading compact-heading"><div><div className="section-kicker">THE DAILY DETAIL</div><h2>Completion by day</h2></div><span className="chart-chip"><i /> {MONTHS[month]} 2027</span></div>
         <div className="chart-area daily-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={daily} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
@@ -2426,8 +2545,17 @@ function BookModal({ book, today, onClose, onSave, onDelete }) {
 }
 
 function HabitModal({ habit, onClose, onSave }) {
-  const [form, setForm] = useState(() => habit || { name: '', category: 'Wellness', description: '', startDate: '2027-01-01', frequency: 'daily', targetPerWeek: 5, color: palette[0], active: true })
+  const DAYS = [{ d: 1, l: 'M' }, { d: 2, l: 'T' }, { d: 3, l: 'W' }, { d: 4, l: 'T' }, { d: 5, l: 'F' }, { d: 6, l: 'S' }, { d: 0, l: 'S' }]
+  const [form, setForm] = useState(() => ({
+    name: '', category: 'Wellness', description: '', startDate: '2027-01-01', frequency: 'daily',
+    targetPerWeek: 5, color: palette[0], active: true, reminderTime: '', scheduleDays: [], recoveryDates: [],
+    ...(habit || {}),
+  }))
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }))
+  const toggleDay = (d) => {
+    const cur = Array.isArray(form.scheduleDays) ? form.scheduleDays : []
+    set('scheduleDays', cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d])
+  }
   function submit(event) { event.preventDefault(); if (!form.name.trim()) return; onSave({ ...form, name: form.name.trim(), id: habit?.id || uid(), targetPerWeek: Number(form.targetPerWeek) || 1 }) }
   return <ModalShell onClose={onClose}>
     <form className="modal-content" onSubmit={submit}>
@@ -2435,8 +2563,12 @@ function HabitModal({ habit, onClose, onSave }) {
       <p className="modal-intro">Make it simple, make it yours, and let the small wins stack up.</p>
       <label className="form-label">Habit name<input autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Take a morning walk" required maxLength={60} /></label>
       <div className="form-two"><label className="form-label">Category<select value={form.category} onChange={(e) => set('category', e.target.value)}>{CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label><label className="form-label">Start date<input type="date" value={form.startDate || '2027-01-01'} onChange={(e) => set('startDate', e.target.value)} /></label></div>
-      <label className="form-label">Target frequency<select value={form.frequency} onChange={(e) => set('frequency', e.target.value)}><option value="daily">Daily</option><option value="weekly">Weekly target</option><option value="custom">Custom target</option></select></label>
-      {form.frequency !== 'daily' && <label className="form-label">Days per week<input type="number" min="1" max="7" value={form.targetPerWeek} onChange={(e) => set('targetPerWeek', e.target.value)} /></label>}
+      <div className="form-two">
+        <label className="form-label">Target frequency<select value={form.frequency} onChange={(e) => set('frequency', e.target.value)}><option value="daily">Daily</option><option value="weekly">Weekly target</option><option value="custom">Selected weekdays</option></select></label>
+        <label className="form-label">Reminder time <span className="optional">OPTIONAL</span><input type="time" value={form.reminderTime || ''} onChange={(e) => set('reminderTime', e.target.value)} /></label>
+      </div>
+      {form.frequency === 'weekly' && <label className="form-label">Days per week<input type="number" min="1" max="7" value={form.targetPerWeek} onChange={(e) => set('targetPerWeek', e.target.value)} /></label>}
+      {form.frequency === 'custom' && <div className="habit-day-picker">{DAYS.map((it) => <button key={it.d} type="button" className={(form.scheduleDays || []).includes(it.d) ? 'selected' : ''} onClick={() => toggleDay(it.d)}>{it.l}</button>)}</div>}
       <label className="form-label">A little context <span className="optional">OPTIONAL</span><textarea value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Why does this matter to you?" rows="2" maxLength={140} /></label>
       <div className="form-color-label">Choose a color</div><div className="color-choices">{palette.map((color) => <button type="button" className={`color-choice ${form.color === color ? 'chosen' : ''}`} key={color} style={{ background: color }} onClick={() => set('color', color)} aria-label={`Choose ${color}`}>{form.color === color && <Check size={12} />}</button>)}</div>
       {habit && <label className="active-toggle"><span><b>Keep this habit active</b><small>Paused habits won’t appear in your daily tracker.</small></span><input type="checkbox" checked={form.active} onChange={(e) => set('active', e.target.checked)} /><i /></label>}
@@ -2509,7 +2641,7 @@ function formatSyncTime(iso) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-function SettingsModal({ settings, onClose, onSaveProfile, onThemeChange }) {
+function SettingsModal({ settings, notifications, onChangeNotifications, onClose, onSaveProfile, onThemeChange }) {
   const [displayName, setDisplayName] = useState(settings.displayName || 'Ajay Hiremath')
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName || 'Personal workspace')
   const [saved, setSaved] = useState(false)
@@ -2556,6 +2688,7 @@ function SettingsModal({ settings, onClose, onSaveProfile, onThemeChange }) {
         </button>)}
       </div>
     </div>
+    <PushSettings notifications={notifications} onChange={onChangeNotifications} />
     <a className="settings-info account-settings-link" href="/account"><span><Cloud size={17} /></span><div><b>Email account</b><small>{syncStatus.email || 'View the email linked to your tracker or sign out.'}</small></div><span className="account-link-label">OPEN <ArrowRight size={12} /></span></a>
     <div className={`settings-info sync-status-row sync-${syncStatus.state}`}><span><Settings2 size={17} /></span><div><b>Cloud &amp; local sync</b><small>{syncDetail}</small></div><div className="sync-status-actions"><span className="saved-pill"><i /> {syncLabel}</span>{syncStatus.state !== 'local' && <button type="button" className="sync-now-btn" disabled={syncStatus.state === 'syncing'} onClick={() => window.dispatchEvent(new CustomEvent(SYNC_NOW_EVENT))}>Sync now</button>}</div></div><button className="modal-done" onClick={onClose}>Done</button></div></ModalShell>
 }
@@ -2567,7 +2700,11 @@ function ModalShell({ children, onClose }) {
 
 export default function App() {
   const [data, setData] = useState(loadData)
-  const [view, setView] = useState('dashboard')
+  const [view, setView] = useState(() => {
+    const hash = typeof window !== 'undefined' ? window.location.hash.replace('#', '') : ''
+    return navItems.some((item) => item.id === hash) ? hash : 'dashboard'
+  })
+  const [hydrating, setHydrating] = useState(false)
   const [month, setMonth] = useState(0)
   const [modal, setModal] = useState(null)
   const [sleepNotice, setSleepNotice] = useState('')
@@ -2579,6 +2716,32 @@ export default function App() {
     sleepNoticeTimerRef.current = window.setTimeout(() => setSleepNotice(''), 3200)
   }
   useEffect(() => () => window.clearTimeout(sleepNoticeTimerRef.current), [])
+  // Handle Service Worker notification click routing & periodic real browser reminders
+  useEffect(() => {
+    const onSwMessage = (event) => {
+      if (event.data?.type === 'NAVIGATE_VIEW' && navItems.some((n) => n.id === event.data.hash)) {
+        setView(event.data.hash)
+      }
+    }
+    navigator.serviceWorker?.addEventListener?.('message', onSwMessage)
+    const onSyncStatus = (event) => {
+      if (event.detail?.state === 'syncing' && !window.__habit27HydratedOnce) setHydrating(true)
+      else if (event.detail?.state && event.detail.state !== 'syncing') {
+        window.__habit27HydratedOnce = true
+        setHydrating(false)
+      }
+    }
+    window.addEventListener(SYNC_STATUS_EVENT, onSyncStatus)
+    return () => {
+      navigator.serviceWorker?.removeEventListener?.('message', onSwMessage)
+      window.removeEventListener(SYNC_STATUS_EVENT, onSyncStatus)
+    }
+  }, [])
+  useEffect(() => {
+    checkDueReminders(lastDataRef.current)
+    const id = window.setInterval(() => checkDueReminders(lastDataRef.current), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
   const lastDataRef = useRef(data)
   const journalDirtyDateRef = useRef(null)
   useEffect(() => {
@@ -2707,6 +2870,12 @@ export default function App() {
     habits: moveItemByOffset(current.habits || [], habitId, delta),
   }))
   const deleteHabit = (habit) => { if (window.confirm(`Delete “${habit.name}”? Its check-in history will also be removed.`)) setData((current) => ({ ...current, habits: current.habits.filter((item) => item.id !== habit.id), records: Object.fromEntries(Object.entries(current.records).map(([key, ids]) => [key, ids.filter((id) => id !== habit.id)])) })) }
+  const recoverHabitStreak = (habitId, dateIso) => setData((current) => ({
+    ...current,
+    habits: current.habits.map((h) => h.id === habitId
+      ? { ...h, recoveryDates: [...new Set([...(h.recoveryDates || []), dateIso])] }
+      : h),
+  }))
   const toggleCell = (key, id) => setData((current) => ({ ...current, records: { ...current.records, [key]: (current.records[key] || []).includes(id) ? current.records[key].filter((item) => item !== id) : [...(current.records[key] || []), id] } }))
   const updateGoals = (next) => setData((current) => ({ ...current, goals: { ...current.goals, [monthKey]: next } }))
   const saveGoal = (goal) => { updateGoals(goals.some((item) => item.id === goal.id) ? goals.map((item) => item.id === goal.id ? goal : item) : [...goals, goal]); setModal(null) }
@@ -2721,14 +2890,17 @@ export default function App() {
     <Sidebar view={view} setView={setView} habitCount={data.habits.filter((habit) => habit.active).length} displayName={data.settings.displayName} workspaceName={data.settings.workspaceName} onProfileClick={() => setModal({ type: 'settings' })} onSettings={() => setModal({ type: 'settings' })} />
     <main className="main-shell"><Topbar view={view} month={month} setMonth={setMonth} onSettings={() => setModal({ type: 'settings' })} today={today} /><MobileNav view={view} setView={setView} />
       <div className="page-content">{view !== 'dashboard' && <Intro view={view} month={month} stats={stats} onAddHabit={() => setModal({ type: 'habit' })} onAddSleep={() => setModal({ type: 'sleep' })} />}
+        {hydrating ? <SectionSkeleton view={view} /> : <div key={view} className="page-section-reveal">
         {view === 'dashboard' && <Dashboard data={data} month={month} today={today} stats={stats} toggleCell={toggleCell} onEditHabit={(habit) => setModal({ type: 'habit', habit })} onReorderHabits={reorderHabits} goals={goals} goalHandlers={goalHandlers} onAddHabit={() => setModal({ type: 'habit' })} onAdjustWater={adjustWater} onSetWater={setWater} onSaveWaterGoal={saveWaterGoal} setView={setView} />}
-        {view === 'habits' && <HabitsPage habits={data.habits} data={data} month={month} onAdd={() => setModal({ type: 'habit' })} onEdit={(habit) => setModal({ type: 'habit', habit })} onDelete={deleteHabit} onReorder={reorderHabits} onMove={moveHabit} />}
+        {view === 'habits' && <HabitsPage habits={data.habits} data={data} month={month} today={today} onAdd={() => setModal({ type: 'habit' })} onEdit={(habit) => setModal({ type: 'habit', habit })} onDelete={deleteHabit} onReorder={reorderHabits} onMove={moveHabit} onRecover={recoverHabitStreak} />}
         {view === 'statistics' && <StatisticsPage data={data} stats={stats} month={month} />}
         {view === 'year' && <YearOverview data={data} />}
         {view === 'library' && <LibraryPage books={data.books || []} theme={theme} selectedBookId={modal?.type === 'bookDetail' ? modal.bookId : null} onSelectBook={(book) => setModal({ type: 'bookDetail', bookId: book.id })} onAdd={() => setModal({ type: 'book' })} onEdit={(book) => setModal({ type: 'book', book })} onDelete={deleteBook} onPatch={patchBook} onReorderBooks={reorderBooks} onMoveBook={moveBook} />}
         {view === 'sleep' && <SleepTrackerPage logs={data.sleepLogs || []} sleepGoalHours={Number(data.settings.sleepGoalHours) || 8} onSaveGoal={saveSleepGoal} sleepRoom={data.settings.sleepRoom} onSaveSleepRoom={(sleepRoom) => setData((current) => ({ ...current, settings: { ...current.settings, sleepRoom } }))} onAdd={() => setModal({ type: 'sleep' })} onEdit={(record) => setModal({ type: 'sleep', record })} onDelete={deleteSleepLog} notice={sleepNotice} onDismissNotice={() => setSleepNotice('')} Ring={Ring} today={today} month={month} />}
         {view === 'money' && <MoneyTrackerPage money={data.money} onChangeMoney={(updater) => setData((current) => ({ ...current, money: typeof updater === 'function' ? updater(current.money) : updater }))} Ring={Ring} ModalShell={ModalShell} uid={uid} today={today} theme={theme} />}
         {view === 'journal' && <JournalPage journal={data.journal} onSaveJournal={saveJournal} onDirtyChange={(date) => { journalDirtyDateRef.current = date }} habits={data.habits} records={data.records} sleepLogs={data.sleepLogs || []} toggleCell={toggleCell} displayName={data.settings.displayName} appTheme={theme} today={today} />}
+        {view === 'planner' && <LifePlannerPage planner={data.planner} onChangePlanner={(updater) => setData((current) => ({ ...current, planner: typeof updater === 'function' ? updater(current.planner || defaultPlanner) : updater }))} habits={data.habits} goals={goals} toggleHabitOnDate={toggleCell} today={today} ModalShell={ModalShell} uid={uid} />}
+        </div>}
         <footer className="page-footer"><span>© 2027 HABIT27</span><span className="footer-mark">BUILT FOR YOUR BECOMING <BrandMark className="footer-brand-mark" /></span></footer>
       </div>
     </main>
@@ -2736,7 +2908,7 @@ export default function App() {
     {modal?.type === 'goal' && <GoalModal goal={modal.goal} month={month} onClose={() => setModal(null)} onSave={saveGoal} />}
     {modal?.type === 'book' && <BookModal book={modal.book} today={today} onClose={() => setModal(null)} onSave={(book) => { saveBook(book); setModal(null) }} onDelete={deleteBook} />}
     {activeBook && <BookDetailModal book={activeBook} today={today} onClose={() => setModal(null)} onPatch={patchBook} onSaveBook={saveBook} onDelete={deleteBook} />}
-    {modal?.type === 'settings' && <SettingsModal settings={data.settings} onClose={() => setModal(null)} onSaveProfile={saveProfile} onThemeChange={(nextTheme) => { if (nextTheme === 'spiderman') setSpideyBurst((n) => n + 1); setData((current) => ({ ...current, settings: { ...current.settings, theme: nextTheme } })) }} />}
+    {modal?.type === 'settings' && <SettingsModal settings={data.settings} notifications={data.notifications || defaultNotifications} onChangeNotifications={(notifications) => setData((current) => ({ ...current, notifications }))} onClose={() => setModal(null)} onSaveProfile={saveProfile} onThemeChange={(nextTheme) => { if (nextTheme === 'spiderman') setSpideyBurst((n) => n + 1); setData((current) => ({ ...current, settings: { ...current.settings, theme: nextTheme } })) }} />}
     {modal?.type === 'sleep' && <SleepModal record={modal.record} today={today} onClose={() => setModal(null)} onSave={saveSleepLog} ModalShell={ModalShell} uid={uid} />}
   </div>
 }

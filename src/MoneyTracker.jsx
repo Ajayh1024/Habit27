@@ -34,6 +34,21 @@ const GOAL_PRESETS = [
   { name: 'Personal Goal', target: 4000 },
 ]
 const QUICK_SAVE_CHIPS = [100, 200, 500, 1000]
+const CHALLENGE_PRESETS = [
+  { name: '₹50/day × 14', stepAmount: 50, totalSteps: 14 },
+  { name: 'Weekend Saver ₹200 × 8', stepAmount: 200, totalSteps: 8 },
+  { name: 'No-Impulse ₹100 × 7', stepAmount: 100, totalSteps: 7 },
+]
+
+function advanceDueDate(iso, frequency) {
+  const base = iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? (() => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d) })()
+    : new Date()
+  if (frequency === 'weekly') base.setDate(base.getDate() + 7)
+  else if (frequency === 'yearly') base.setFullYear(base.getFullYear() + 1)
+  else base.setMonth(base.getMonth() + 1)
+  return dateKey(base.getFullYear(), base.getMonth(), base.getDate())
+}
 
 function useAnimatedNumber(target, duration = 560) {
   const [display, setDisplay] = useState(() => Number(target) || 0)
@@ -780,6 +795,8 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
   const transactions = safeMoney.transactions || []
   const savingsGoals = safeMoney.savingsGoals || []
   const loans = safeMoney.loans || []
+  const recurring = safeMoney.recurring || []
+  const challenges = safeMoney.challenges || []
   const budgets = safeMoney.budgets || { monthlyLimit: 0, weeklyLimit: 0, categories: {} }
 
   const [activeTab, setActiveTab] = useState('overview')
@@ -806,6 +823,21 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
   const [monthlyDraft, setMonthlyDraft] = useState(String(budgets.monthlyLimit || ''))
   const [weeklyDraft, setWeeklyDraft] = useState(String(budgets.weeklyLimit || ''))
   const [catBudgetDrafts, setCatBudgetDrafts] = useState(() => ({ ...(budgets.categories || {}) }))
+
+  // Recurring expense draft
+  const [recOpen, setRecOpen] = useState(false)
+  const [recTitle, setRecTitle] = useState('')
+  const [recAmount, setRecAmount] = useState('')
+  const [recCat, setRecCat] = useState(MONEY_EXPENSE_CATEGORIES[0])
+  const [recFreq, setRecFreq] = useState('monthly')
+  const [recDue, setRecDue] = useState(() => dateKey(today.getFullYear(), today.getMonth(), today.getDate()))
+  const [recPay, setRecPay] = useState('UPI')
+
+  // Savings challenge draft
+  const [chalOpen, setChalOpen] = useState(false)
+  const [chalName, setChalName] = useState('')
+  const [chalStep, setChalStep] = useState('100')
+  const [chalCount, setChalCount] = useState('10')
 
   useEffect(() => {
     setMonthlyDraft(budgets.monthlyLimit ? String(budgets.monthlyLimit) : '')
@@ -1086,6 +1118,105 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
       budgets: { ...(current.budgets || {}), categories: cleaned },
     }))
     showNotice('Category budgets saved.')
+  }
+
+  const handleAddRecurring = (event) => {
+    event.preventDefault()
+    const cleanTitle = recTitle.trim()
+    const amt = Math.round((Number(recAmount) || 0) * 100) / 100
+    if (!cleanTitle || amt <= 0) return
+    const item = {
+      id: uid(),
+      title: cleanTitle.slice(0, 80),
+      amount: amt,
+      category: MONEY_EXPENSE_CATEGORIES.includes(recCat) ? recCat : 'Other',
+      frequency: ['weekly', 'monthly', 'yearly'].includes(recFreq) ? recFreq : 'monthly',
+      nextDue: recDue || todayKey,
+      paymentMethod: recPay || 'UPI',
+      active: true,
+    }
+    updateMoney((current) => ({ ...current, recurring: [item, ...(current.recurring || [])] }))
+    setRecTitle('')
+    setRecAmount('')
+    setRecOpen(false)
+    showNotice(`Added recurring expense “${item.title}”.`)
+  }
+
+  const handleLogRecurring = (item) => {
+    const tx = {
+      id: uid(),
+      type: 'expense',
+      amount: Number(item.amount) || 0,
+      category: item.category || 'Other',
+      date: todayKey,
+      paymentMethod: item.paymentMethod || 'UPI',
+      description: `${item.title} (recurring)`,
+    }
+    const nextDue = advanceDueDate(item.nextDue || todayKey, item.frequency)
+    updateMoney((current) => ({
+      ...current,
+      transactions: [tx, ...(current.transactions || [])],
+      recurring: (current.recurring || []).map((r) => (r.id === item.id ? { ...r, nextDue } : r)),
+    }))
+    showNotice(`Logged ${formatINR(tx.amount)} for “${item.title}” · next due ${formatReadableDate(nextDue)}.`)
+  }
+
+  const handleToggleRecurring = (id) => {
+    updateMoney((current) => ({
+      ...current,
+      recurring: (current.recurring || []).map((r) => (r.id === id ? { ...r, active: !r.active } : r)),
+    }))
+  }
+
+  const handleDeleteRecurring = (item) => {
+    if (!window.confirm(`Remove recurring expense “${item.title}”?`)) return
+    updateMoney((current) => ({
+      ...current,
+      recurring: (current.recurring || []).filter((r) => r.id !== item.id),
+    }))
+    showNotice('Recurring expense removed.')
+  }
+
+  const handleCreateChallenge = (preset) => {
+    const name = String(preset.name || '').trim()
+    const stepAmount = Math.max(10, Math.round((Number(preset.stepAmount) || 0) * 100) / 100)
+    const totalSteps = Math.max(2, Math.min(60, Math.round(Number(preset.totalSteps) || 10)))
+    if (!name) return
+    const item = {
+      id: uid(),
+      name: name.slice(0, 70),
+      stepAmount,
+      totalSteps,
+      targetAmount: stepAmount * totalSteps,
+      completedSteps: [],
+      createdAt: todayKey,
+    }
+    updateMoney((current) => ({ ...current, challenges: [item, ...(current.challenges || [])] }))
+    setChalName('')
+    setChalOpen(false)
+    showNotice(`Started savings challenge “${item.name}”`)
+  }
+
+  const handleToggleChallengeStep = (chalId, stepIdx) => {
+    updateMoney((current) => ({
+      ...current,
+      challenges: (current.challenges || []).map((c) => {
+        if (c.id !== chalId) return c
+        const existing = new Set(c.completedSteps || [])
+        if (existing.has(stepIdx)) existing.delete(stepIdx)
+        else existing.add(stepIdx)
+        return { ...c, completedSteps: [...existing].sort((a, b) => a - b) }
+      }),
+    }))
+  }
+
+  const handleDeleteChallenge = (chal) => {
+    if (!window.confirm(`Delete savings challenge “${chal.name}”?`)) return
+    updateMoney((current) => ({
+      ...current,
+      challenges: (current.challenges || []).filter((c) => c.id !== chal.id),
+    }))
+    showNotice('Challenge removed.')
   }
 
   // Filtered & sorted transactions
@@ -1657,6 +1788,67 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
           </TiltCard>
         })}
       </div>}
+
+      {/* Savings Challenges */}
+      <div className="card money-challenges-card">
+        <div className="card-heading compact-heading money-card-head">
+          <div>
+            <div className="section-kicker"><Sparkles size={11} /> SAVINGS CHALLENGES</div>
+            <h2>Tiny daily wins</h2>
+          </div>
+          <button type="button" className="button-quiet outlined" onClick={() => setChalOpen((v) => !v)}>
+            {chalOpen ? <X size={13} /> : <Plus size={13} />} {chalOpen ? 'Close' : 'Custom challenge'}
+          </button>
+        </div>
+
+        <div className="money-preset-row">
+          {CHALLENGE_PRESETS.map((preset) => (
+            <button key={preset.name} type="button" className="money-preset-chip" onClick={() => handleCreateChallenge(preset)}>
+              + {preset.name} ({formatINR(preset.stepAmount * preset.totalSteps)})
+            </button>
+          ))}
+        </div>
+
+        {chalOpen && <form className="money-inline-form" onSubmit={(e) => { e.preventDefault(); handleCreateChallenge({ name: chalName || `₹${chalStep} × ${chalCount}`, stepAmount: chalStep, totalSteps: chalCount }) }}>
+          <input type="text" maxLength={70} value={chalName} onChange={(e) => setChalName(e.target.value)} placeholder="Challenge name (e.g. Exam Treat Fund)" />
+          <input type="number" min="10" step="10" value={chalStep} onChange={(e) => setChalStep(e.target.value)} placeholder="₹ / step" aria-label="Amount per step" />
+          <input type="number" min="2" max="60" value={chalCount} onChange={(e) => setChalCount(e.target.value)} placeholder="Steps" aria-label="Number of steps" />
+          <button type="submit" className="button-primary"><Check size={13} /> Start</button>
+        </form>}
+
+        {challenges.length > 0 ? <div className="money-challenges-grid">
+          {challenges.map((chal) => {
+            const doneSteps = chal.completedSteps || []
+            const savedNow = doneSteps.length * chal.stepAmount
+            const pct = Math.min(100, percent(doneSteps.length, chal.totalSteps))
+            return <div className="money-chal-item" key={chal.id}>
+              <div className="money-chal-head">
+                <div>
+                  <b>{chal.name}</b>
+                  <small>{formatINR(savedNow)} of {formatINR(chal.targetAmount)} · {doneSteps.length}/{chal.totalSteps} steps</small>
+                </div>
+                <button type="button" className="money-icon-btn danger" aria-label={`Delete ${chal.name}`} onClick={() => handleDeleteChallenge(chal)}><Trash2 size={13} /></button>
+              </div>
+              <div className="money-progress-bar"><i style={{ width: `${pct}%` }} /></div>
+              <div className="money-chal-steps" role="group" aria-label={`${chal.name} steps`}>
+                {Array.from({ length: chal.totalSteps }, (_, idx) => {
+                  const checked = doneSteps.includes(idx)
+                  return <button
+                    key={idx}
+                    type="button"
+                    className={`money-chal-step ${checked ? 'done' : ''}`}
+                    aria-pressed={checked}
+                    aria-label={`Step ${idx + 1}: ${formatINR(chal.stepAmount)}`}
+                    onClick={() => handleToggleChallengeStep(chal.id, idx)}
+                  >
+                    {checked ? <Check size={10} /> : idx + 1}
+                  </button>
+                })}
+              </div>
+            </div>
+          })}
+        </div> : <p className="money-subtle-empty">Pick a preset challenge above to build a fun student savings streak.</p>}
+      </div>
     </section>}
 
     {/* TAB 4: BUDGET PLANNER */}
@@ -1732,6 +1924,56 @@ export default function MoneyTrackerPage({ money, onChangeMoney, Ring, ModalShel
             </div>
           })}
         </div>
+      </section>
+
+      {/* Recurring Student Expenses */}
+      <section className="card money-recurring-card">
+        <div className="card-heading compact-heading money-card-head">
+          <div>
+            <div className="section-kicker"><Calendar size={11} /> RECURRING EXPENSES</div>
+            <h2>Bills &amp; regular spends</h2>
+          </div>
+          <button type="button" className="button-primary" onClick={() => setRecOpen((v) => !v)}>
+            {recOpen ? <X size={13} /> : <Plus size={13} />} {recOpen ? 'Close' : 'Add recurring'}
+          </button>
+        </div>
+
+        {recOpen && <form className="money-inline-form money-rec-form" onSubmit={handleAddRecurring}>
+          <input type="text" maxLength={80} value={recTitle} onChange={(e) => setRecTitle(e.target.value)} placeholder="e.g. Mobile recharge, Mess fee, Wi-Fi" required />
+          <input type="number" min="1" step="1" value={recAmount} onChange={(e) => setRecAmount(e.target.value)} placeholder="Amount (₹)" required />
+          <select value={recCat} onChange={(e) => setRecCat(e.target.value)} aria-label="Category">
+            {MONEY_EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select value={recFreq} onChange={(e) => setRecFreq(e.target.value)} aria-label="Frequency">
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+            <option value="yearly">Yearly</option>
+          </select>
+          <input type="date" value={recDue} onChange={(e) => setRecDue(e.target.value)} aria-label="Next due date" />
+          <select value={recPay} onChange={(e) => setRecPay(e.target.value)} aria-label="Payment method">
+            {MONEY_PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <button type="submit" className="button-primary"><Check size={13} /> Save</button>
+        </form>}
+
+        {recurring.length > 0 ? <div className="money-rec-list">
+          {recurring.map((item) => {
+            const dueDiff = item.nextDue ? daysUntil(item.nextDue, today) : null
+            const isDueSoon = item.active && dueDiff !== null && dueDiff <= 3
+            return <div className={`money-rec-row ${item.active ? '' : 'paused'} ${isDueSoon ? 'due-soon' : ''}`} key={item.id}>
+              <div className="money-rec-info">
+                <b>{item.title}</b>
+                <small>{item.category} · {item.frequency} · {item.paymentMethod}{item.nextDue ? ` · Next: ${formatReadableDate(item.nextDue)}` : ''}</small>
+              </div>
+              <div className="money-rec-right">
+                <strong>{formatINR(item.amount)}</strong>
+                <button type="button" className="button-primary money-rec-log-btn" onClick={() => handleLogRecurring(item)}>Log now</button>
+                <button type="button" className="button-quiet money-rec-pause-btn" onClick={() => handleToggleRecurring(item.id)}>{item.active ? 'Pause' : 'Resume'}</button>
+                <button type="button" className="money-icon-btn danger" aria-label={`Delete ${item.title}`} onClick={() => handleDeleteRecurring(item)}><Trash2 size={13} /></button>
+              </div>
+            </div>
+          })}
+        </div> : <p className="money-subtle-empty">Track hostel mess fees, mobile recharges, bus passes, or subscriptions — log them in one click when due.</p>}
       </section>
     </div>}
 
