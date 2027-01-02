@@ -235,26 +235,12 @@ export const defaultJournal = {
 }
 
 const defaults = {
-  habits: defaultHabits,
+  habits: [],
   records: {},
-  goals: {
-    '2027-01': [
-      { id: 'g1', title: 'Finish the first Java course module', done: false },
-      { id: 'g2', title: 'Read one book from start to finish', done: false },
-      { id: 'g3', title: 'Complete 12 movement sessions', done: false },
-      { id: 'g4', title: 'Keep a consistent sleep routine', done: false },
-    ],
-  },
-  settings: { weekStartsOn: 1, displayName: 'Ajay Hiremath', workspaceName: 'Personal workspace', theme: 'light', sleepGoalHours: 8, waterGoalMl: 3000, sleepRoom: defaultSleepRoom },
-  visionBoard: [
-    { id: 'v1', title: 'Become a confident developer', area: 'Career', description: 'Build useful projects and keep learning Java.', affirmation: 'I grow through focused practice.', imageUrl: '', done: false },
-    { id: 'v2', title: 'Feel strong and energized', area: 'Wellbeing', description: 'Move, hydrate, and rest with care.', affirmation: 'I show up for my wellbeing.', imageUrl: '', done: false },
-    { id: 'v3', title: 'Keep learning with curiosity', area: 'Learning', description: 'Read widely and make time to study.', affirmation: 'Every day brings a new opportunity to learn.', imageUrl: '', done: false },
-    { id: 'v4', title: 'Take a meaningful trip', area: 'Travel', description: 'Save slowly, explore fully, and make memories.', affirmation: 'The world is open to me.', imageUrl: '', done: false },
-    { id: 'v5', title: 'Create a peaceful home', area: 'Home', description: 'Make space for warmth, ease, and focus.', affirmation: 'Small details make life feel calmer.', imageUrl: '', done: false },
-    { id: 'v6', title: 'Show up for my people', area: 'Relationships', description: 'Be present with family and friends.', affirmation: 'Time and attention are my best gifts.', imageUrl: '', done: false },
-  ],
-  books: defaultBooks,
+  goals: {},
+  settings: { weekStartsOn: 1, displayName: '', workspaceName: 'My workspace', theme: 'light', sleepGoalHours: 8, waterGoalMl: 3000, sleepRoom: defaultSleepRoom },
+  visionBoard: [],
+  books: [],
   libraryMeta: defaultLibraryMeta,
   sleepLogs: [],
   waterLogs: {},
@@ -686,7 +672,6 @@ export function normalizeNotifications(rawNotif) {
 export function normalizeData(parsed) {
   if (!parsed || typeof parsed !== 'object') return structuredClone(defaults)
   const settings = { ...defaults.settings, ...(parsed.settings || {}) }
-  if (settings.displayName === 'Alex Morgan') settings.displayName = defaults.settings.displayName
   const rawGoal = Number(settings.sleepGoalHours)
   settings.sleepGoalHours = Number.isFinite(rawGoal) && rawGoal >= 4 && rawGoal <= 12 ? Math.round(rawGoal * 2) / 2 : 8
   const rawWaterGoal = Number(settings.waterGoalMl)
@@ -724,12 +709,12 @@ export function normalizeData(parsed) {
     })
   }
   return {
-    habits: Array.isArray(parsed.habits) ? parsed.habits : structuredClone(defaultHabits),
+    habits: Array.isArray(parsed.habits) ? parsed.habits : [],
     records: parsed.records && typeof parsed.records === 'object' ? parsed.records : {},
     goals: parsed.goals && typeof parsed.goals === 'object' ? parsed.goals : {},
     settings,
-    visionBoard: Array.isArray(parsed.visionBoard) ? parsed.visionBoard : structuredClone(defaults.visionBoard),
-    books: Array.isArray(parsed.books) ? parsed.books : structuredClone(defaultBooks),
+    visionBoard: Array.isArray(parsed.visionBoard) ? parsed.visionBoard : [],
+    books: Array.isArray(parsed.books) ? parsed.books : [],
     libraryMeta: normalizeLibraryMeta(parsed.libraryMeta),
     sleepLogs: normalizeSleepLogs(parsed.sleepLogs),
     waterLogs,
@@ -833,12 +818,13 @@ export function dateRangeKeys(year, month, throughDay) {
   return Array.from({ length: count }, (_, i) => dateKey(year, month, i + 1))
 }
 
-export function monthlyStats(data, year, month) {
-  const active = data.habits.filter((habit) => habit.active)
+export function monthlyStats(data, year, month, referenceDate = new Date()) {
+  const active = (data.habits || []).filter((habit) => habit.active)
   const keys = dateRangeKeys(year, month)
   const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`
   const latestRecordedDay = Object.entries(data.records).reduce((latest, [key, ids]) => key.startsWith(prefix) && ids.length ? Math.max(latest, Number(key.slice(-2))) : latest, 0)
-  const periodDays = month === 0 ? Math.max(21, latestRecordedDay) : keys.length
+  const isCurrentMonth = year === referenceDate.getFullYear() && month === referenceDate.getMonth()
+  const periodDays = isCurrentMonth ? Math.max(referenceDate.getDate(), latestRecordedDay) : keys.length
   const periodKeys = dateRangeKeys(year, month, periodDays)
   const completed = periodKeys.reduce((sum, key) => sum + (data.records[key] || []).filter((id) => active.some((habit) => habit.id === id && habitHasStarted(habit, key))).length, 0)
   const possible = countHabitOpportunities(active, year, month, periodDays)

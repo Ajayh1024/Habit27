@@ -8,6 +8,7 @@ import { AppBootSkeleton } from './Skeletons.jsx'
 import { registerServiceWorker } from './notifications.js'
 import './styles.css'
 import './cloud/standalone.css'
+import './redesign.css'
 
 // Register Service Worker quietly for real browser push & notification actions
 if (typeof window !== 'undefined') {
