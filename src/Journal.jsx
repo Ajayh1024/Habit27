@@ -9,6 +9,7 @@ import {
   habitHasStarted, JOURNAL_FONTS, JOURNAL_INKS, JOURNAL_PAPERS, JOURNAL_SIZES,
   JOURNAL_TEMPLATES, JOURNAL_THEMES,
 } from './data.js'
+import './journal.css'
 
 const MIN_DATE = '2027-01-01'
 const MAX_DATE = '2027-12-31'
@@ -309,7 +310,7 @@ export default function JournalPage({
   records = {},
   sleepLogs = [],
   toggleCell,
-  displayName = 'Ajay Hiremath',
+  displayName = '',
   appTheme = 'light',
   today,
 }) {

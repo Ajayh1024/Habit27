@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BarChart3, Bell, BookOpen,
   CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud,
@@ -10,14 +10,18 @@ import {
   Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { calcSleepMinutes, countHabitOpportunities, DATA_REPLACED_EVENT, dateKey, defaultNotifications, defaultPlanner, formatDuration, formatINR, formatTime12h, getStreak, habitHasStarted, isHabitScheduledOn, loadData, monthlyStats, normalizeData, NOTIFICATION_TYPES, palette, percent, saveData, SYNC_NOW_EVENT, SYNC_STATUS_EVENT } from './data.js'
-import SleepTrackerPage, { SleepModal } from './SleepTracker.jsx'
-import MoneyTrackerPage from './MoneyTracker.jsx'
-import JournalPage from './Journal.jsx'
-import LifePlannerPage from './LifePlanner.jsx'
 import SectionSkeleton from './Skeletons.jsx'
 import PushSettings from './PushSettings.jsx'
 import { checkDueReminders, getNotificationSupport } from './notifications.js'
-import './journal.css'
+import EmptyState from './EmptyState.jsx'
+import { useLenis } from './useLenis.js'
+
+const SleepTrackerPage = lazy(() => import('./SleepTracker.jsx'))
+const SleepModal = lazy(() => import('./SleepTracker.jsx').then((m) => ({ default: m.SleepModal })))
+const MoneyTrackerPage = lazy(() => import('./MoneyTracker.jsx'))
+const JournalPage = lazy(() => import('./Journal.jsx'))
+const LifePlannerPage = lazy(() => import('./LifePlanner.jsx'))
+const LONG_SCROLL_VIEWS = ['dashboard', 'library', 'sleep', 'money', 'statistics', 'year', 'habits', 'planner']
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -42,11 +46,21 @@ const navItems = [
 const monthCount = (year, month) => new Date(year, month + 1, 0).getDate()
 const weekday = (year, month, day) => new Date(year, month, day).toLocaleDateString('en-US', { weekday: 'short' })
 const longWeekday = (year, month, day) => new Date(year, month, day).toLocaleDateString('en-US', { weekday: 'long' })
-const monthCoverage = (data, month) => {
+const monthCoverage = (data, month, today = new Date()) => {
   const prefix = `2027-${String(month + 1).padStart(2, '0')}-`
   const recorded = Object.entries(data.records).reduce((latest, [key, ids]) => key.startsWith(prefix) && ids.length ? Math.max(latest, Number(key.slice(-2))) : latest, 0)
-  return month === 0 ? Math.max(21, recorded) : monthCount(2027, month)
+  if (today.getFullYear() === 2027 && month === today.getMonth()) {
+    return Math.max(today.getDate(), recorded)
+  }
+  return monthCount(2027, month)
 }
+const getInitialMonth = () => {
+  const now = new Date()
+  return now.getFullYear() === 2027 ? now.getMonth() : 0
+}
+const getStreakDay = (month, today = new Date()) => (
+  today.getFullYear() === 2027 && month === today.getMonth() ? today.getDate() : monthCount(2027, month)
+)
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 function reorderById(list, fromId, toId, insertAfter = false) {
@@ -127,7 +141,7 @@ function Sidebar({ view, setView, onSettings, onProfileClick, habitCount, displa
     </div>
     <button className="nav-link settings-link" onClick={onSettings}><Settings2 size={17} /><span>Settings</span></button>
     <button className="profile-row" onClick={onProfileClick} aria-label="Edit profile and workspace name">
-      <div className="avatar">{displayName.trim().charAt(0).toUpperCase() || 'A'}</div><div className="profile-copy"><b>{displayName}</b><span>{workspaceName}</span></div><MoreHorizontal size={18} className="profile-more" />
+      <div className="avatar">{displayName.trim().charAt(0).toUpperCase() || 'H'}</div><div className="profile-copy"><b>{displayName.trim() || 'Your profile'}</b><span>{workspaceName || 'My workspace'}</span></div><MoreHorizontal size={18} className="profile-more" />
     </button>
   </aside>
 }
@@ -152,8 +166,113 @@ function Topbar({ view, month, setMonth, onSettings, today }) {
   </header>
 }
 
-function MobileNav({ view, setView }) {
-  return <nav className="mobile-nav" aria-label="Main navigation">{navItems.map(({ id, label, icon: Icon }) => <button className={view === id ? 'active' : ''} key={id} onClick={() => setView(id)}><Icon size={14} />{label}</button>)}</nav>
+const primaryMobileTabs = [
+  { id: 'dashboard', label: 'Home', icon: Grid2X2 },
+  { id: 'habits', label: 'Habits', icon: CheckCircle2 },
+  { id: 'journal', label: 'Journal', icon: NotebookPen },
+  { id: 'money', label: 'Money', icon: Wallet },
+]
+
+const moreMobileItems = [
+  { id: 'library', label: 'Library', desc: 'Books & reading shelf', icon: BookOpen },
+  { id: 'sleep', label: 'Sleep Tracker', desc: 'Sleep room & nightly logs', icon: MoonStar },
+  { id: 'planner', label: 'Life Planner', desc: 'Schedule & daily plans', icon: CalendarDays },
+  { id: 'statistics', label: 'Statistics', desc: 'Consistency & insights', icon: BarChart3 },
+  { id: 'year', label: 'Year overview', desc: 'Your 2027 heatmap', icon: Activity },
+]
+
+function MobileNav({ view, setView, onSettings }) {
+  const [moreOpen, setMoreOpen] = useState(false)
+  const isMoreActive = moreMobileItems.some((item) => item.id === view)
+
+  useEffect(() => {
+    if (!moreOpen) return undefined
+    const onKey = (event) => {
+      if (event.key === 'Escape') setMoreOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [moreOpen])
+
+  const pick = (id) => {
+    setMoreOpen(false)
+    setView(id)
+  }
+
+  return (
+    <>
+      <nav className="mobile-nav" aria-label="Primary mobile navigation">
+        {primaryMobileTabs.map(({ id, label, icon: Icon }) => (
+          <button
+            type="button"
+            key={id}
+            className={`mobile-tab ${view === id ? 'active' : ''}`}
+            aria-current={view === id ? 'page' : undefined}
+            onClick={() => { setMoreOpen(false); setView(id) }}
+          >
+            <span className="mobile-tab-icon"><Icon size={20} strokeWidth={view === id ? 2.2 : 1.8} /></span>
+            <span className="mobile-tab-label">{label}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`mobile-tab ${isMoreActive || moreOpen ? 'active' : ''}`}
+          aria-expanded={moreOpen}
+          aria-haspopup="dialog"
+          onClick={() => setMoreOpen((open) => !open)}
+        >
+          <span className="mobile-tab-icon"><MoreHorizontal size={20} strokeWidth={isMoreActive || moreOpen ? 2.2 : 1.8} /></span>
+          <span className="mobile-tab-label">More</span>
+        </button>
+      </nav>
+
+      {moreOpen && (
+        <div
+          className="mobile-sheet-backdrop"
+          onMouseDown={(event) => event.target === event.currentTarget && setMoreOpen(false)}
+        >
+          <div className="mobile-sheet" data-lenis-prevent role="dialog" aria-modal="true" aria-label="More pages">
+            <div className="mobile-sheet-handle" aria-hidden="true" />
+            <div className="mobile-sheet-header">
+              <b>More</b>
+              <button type="button" className="mobile-sheet-close" aria-label="Close menu" onClick={() => setMoreOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="mobile-sheet-list">
+              {moreMobileItems.map(({ id, label, desc, icon: Icon }) => (
+                <button
+                  type="button"
+                  key={id}
+                  className={`mobile-sheet-item ${view === id ? 'active' : ''}`}
+                  onClick={() => pick(id)}
+                >
+                  <span className="mobile-sheet-icon"><Icon size={18} /></span>
+                  <span className="mobile-sheet-copy">
+                    <b>{label}</b>
+                    <small>{desc}</small>
+                  </span>
+                  <ChevronRight size={16} className="mobile-sheet-chev" />
+                </button>
+              ))}
+              <button
+                type="button"
+                className="mobile-sheet-item"
+                onClick={() => { setMoreOpen(false); onSettings?.() }}
+              >
+                <span className="mobile-sheet-icon"><Settings2 size={18} /></span>
+                <span className="mobile-sheet-copy">
+                  <b>Settings</b>
+                  <small>Theme, profile, sync &amp; reminders</small>
+                </span>
+                <ChevronRight size={16} className="mobile-sheet-chev" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
 }
 
 function Intro({ view, month, stats, onAddHabit, onAddSleep }) {
@@ -209,7 +328,7 @@ function TrackingGrid({ data, month, todayDay, toggleCell, onEditHabit, onReorde
       <div><div className="section-kicker"><BrandMark className="tiny-mark" /> YOUR ROUTINE</div><h2>Daily rhythm</h2><p>A month of showing up, one square at a time.</p></div>
       <div className="tracker-heading-right"><div className="tracker-legend"><span className="legend-complete" /> Complete<span className="legend-empty" /> To do</div><span className="more-button" aria-hidden="true"><MoreHorizontal size={19} /></span></div>
     </div>
-    <div className="tracker-scroll">
+    <div className="tracker-scroll" data-lenis-prevent>
       <div className="tracker-grid" style={{ '--days': days }}>
         <div className="grid-corner"><span>HABIT</span><small>DAILY CHECK-IN</small></div>
         {Array.from({ length: days }, (_, index) => <div className={`day-head ${index + 1 === todayDay ? 'today' : ''}`} key={index}>
@@ -1260,6 +1379,74 @@ function HeroNatureBackdrop({ period }) {
   )
 }
 
+function TodayTickList({ data, today, todayKey, toggleCell, onAddHabit, onEditHabit }) {
+  const activeHabits = (data.habits || []).filter((h) => h.active && isHabitScheduledOn(h, todayKey))
+  const todayRecords = data.records[todayKey] || []
+  const doneCount = activeHabits.filter((h) => todayRecords.includes(h.id)).length
+  const pct = activeHabits.length ? Math.round((doneCount / activeHabits.length) * 100) : 0
+  const dateLabel = today.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()
+
+  return (
+    <section className="card today-tick-card" aria-label="Today's habits checklist">
+      <div className="today-tick-head">
+        <div>
+          <span className="section-kicker">TODAY · {dateLabel}</span>
+          <h2>Today&apos;s habits</h2>
+        </div>
+        <div className="today-tick-meta">
+          <span className="today-tick-pill">{doneCount} / {activeHabits.length} done</span>
+        </div>
+      </div>
+
+      {activeHabits.length > 0 && (
+        <div className="today-tick-progress" aria-hidden="true">
+          <span style={{ width: `${pct}%` }} />
+        </div>
+      )}
+
+      {activeHabits.length === 0 ? (
+        <EmptyState
+          variant="habits"
+          compact
+          title="No habits for today yet"
+          description="Add a small daily habit to start your 2027 streak."
+          actionLabel="+ New habit"
+          onAction={onAddHabit}
+        />
+      ) : (
+        <ul className="today-tick-list">
+          {activeHabits.map((habit) => {
+            const checked = todayRecords.includes(habit.id)
+            const streak = getStreak(data, habit.id, today.getFullYear(), today.getMonth(), today.getDate()).current
+            return (
+              <li key={habit.id} className={`today-tick-row ${checked ? 'is-done' : ''}`}>
+                <button
+                  type="button"
+                  className={`today-tick-check ${checked ? 'checked' : ''}`}
+                  aria-label={checked ? `Mark ${habit.name} as not done` : `Mark ${habit.name} as done`}
+                  aria-pressed={checked}
+                  style={checked && habit.color ? { background: habit.color, borderColor: habit.color } : undefined}
+                  onClick={() => toggleCell(todayKey, habit.id)}
+                >
+                  {checked && <Check size={16} strokeWidth={2.8} />}
+                </button>
+                <button type="button" className="today-tick-body" onClick={() => onEditHabit?.(habit)}>
+                  <span className="today-tick-name">{habit.name}</span>
+                  <span className="today-tick-sub">
+                    <i style={{ background: habit.color || 'var(--ds-accent)' }} aria-hidden="true" />
+                    {habit.category || 'Habit'}
+                    {streak > 0 && <b className="today-tick-streak">{streak}d streak</b>}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReorderHabits, goals, goalHandlers, onAddHabit, onAdjustWater, onSetWater, onSaveWaterGoal, setView }) {
   const [heroPeriod, setHeroPeriod] = useState(() => getHeroDayPeriod())
   useEffect(() => {
@@ -1275,7 +1462,7 @@ function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReord
   const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate())
   const todayDay = today.getFullYear() === 2027 && today.getMonth() === month ? today.getDate() : null
   const greeting = heroPeriod === 'morning' ? 'Good morning' : heroPeriod === 'afternoon' ? 'Good afternoon' : heroPeriod === 'evening' ? 'Good evening' : 'Good night'
-  const firstName = (data.settings?.displayName || 'Friend').trim().split(/\s+/)[0]
+  const firstName = (data.settings?.displayName || '').trim().split(/\s+/)[0] || ''
   const waterGoalMl = Number(data.settings?.waterGoalMl) || 3000
   const waterLogs = data.waterLogs || {}
   const checkedGoals = goals.filter((g) => g.done).length
@@ -1290,7 +1477,7 @@ function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReord
           <HeroNatureBackdrop period={heroPeriod} />
           <div className="dash-hero-top">
             <span className="dash-hero-eyebrow"><span className="eyebrow-line" /> {MONTHS[month].toUpperCase()} · 2027</span>
-            <span className="dash-hero-greet"><PeriodIcon size={12} /> {greeting}, {firstName}</span>
+            <span className="dash-hero-greet"><PeriodIcon size={12} /> {firstName ? `${greeting}, ${firstName}` : greeting}</span>
           </div>
 
           <div className="dash-hero-mid">
@@ -1360,6 +1547,7 @@ function Dashboard({ data, month, today, stats, toggleCell, onEditHabit, onReord
   }
 
   return <div className="dash-bento-page">
+    <TodayTickList data={data} today={today} todayKey={todayKey} toggleCell={toggleCell} onAddHabit={onAddHabit} onEditHabit={onEditHabit} />
     {sections.hero}
     {sections.routine}
     {sections.showcase}
@@ -1425,7 +1613,7 @@ function HabitsPage({ habits, onAdd, onEdit, onDelete, onReorder, onMove, onReco
           const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)
           return (data.records[dateKey(dt.getFullYear(), dt.getMonth(), dt.getDate())] || []).includes(habit.id)
         }).filter(Boolean).length
-        const streak = getStreak(data, habit.id, 2027, month, month === 0 ? 21 : 1).current
+        const streak = getStreak(data, habit.id, 2027, month, getStreakDay(month, today)).current
         const missedYesterday = habit.active && isHabitScheduledOn(habit, yestKey) && !(data.records[yestKey] || []).includes(habit.id) && !(habit.recoveryDates || []).includes(yestKey)
         const isDragging = dragState.fromId === habit.id
         const isOver = dragState.overId === habit.id && dragState.fromId && dragState.fromId !== habit.id
@@ -1536,8 +1724,8 @@ function StatisticsPage({ data, stats, month }) {
   const dailyCount = monthCoverage(data, month)
   const dailyAverage = daily.slice(0, dailyCount).length ? Math.round(daily.slice(0, dailyCount).reduce((sum, item) => sum + item.value, 0) / dailyCount) : 0
   const top = byHabit[0]
-  const strongestStreak = habits.reduce((best, habit) => Math.max(best, getStreak(data, habit.id, 2027, month, month === 0 ? 21 : 1).current), 0)
-  const longestStreak = habits.reduce((best, habit) => Math.max(best, getStreak(data, habit.id, 2027, month, month === 0 ? 21 : 1).longest), 0)
+  const strongestStreak = habits.reduce((best, habit) => Math.max(best, getStreak(data, habit.id, 2027, month, getStreakDay(month)).current), 0)
+  const longestStreak = habits.reduce((best, habit) => Math.max(best, getStreak(data, habit.id, 2027, month, getStreakDay(month)).longest), 0)
 
   // Cross-domain insights
   const books = data.books || []
@@ -2642,7 +2830,7 @@ function formatSyncTime(iso) {
 }
 
 function SettingsModal({ settings, notifications, onChangeNotifications, onClose, onSaveProfile, onThemeChange }) {
-  const [displayName, setDisplayName] = useState(settings.displayName || 'Ajay Hiremath')
+  const [displayName, setDisplayName] = useState(settings.displayName || '')
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName || 'Personal workspace')
   const [saved, setSaved] = useState(false)
   const [panel, setPanel] = useState('main') // 'main' | 'notifications'
@@ -2687,7 +2875,7 @@ function SettingsModal({ settings, notifications, onChangeNotifications, onClose
         ? 'Not supported on this browser'
         : 'Tap to configure reminders & custom alert'
   function saveProfile() {
-    onSaveProfile({ displayName: displayName.trim() || 'Ajay Hiremath', workspaceName: workspaceName.trim() || 'Personal workspace' })
+    onSaveProfile({ displayName: displayName.trim(), workspaceName: workspaceName.trim() || 'My workspace' })
     setSaved(true)
   }
   if (panel === 'notifications') {
@@ -2737,18 +2925,48 @@ function SettingsModal({ settings, notifications, onChangeNotifications, onClose
 
 function ModalShell({ children, onClose }) {
   useEffect(() => { const onKey = (event) => event.key === 'Escape' && onClose(); window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [onClose])
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><div className="modal-shell" role="dialog" aria-modal="true">{children}</div></div>
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><div className="modal-shell" data-lenis-prevent role="dialog" aria-modal="true">{children}</div></div>
 }
 
 export default function App() {
   const [data, setData] = useState(loadData)
-  const [view, setView] = useState(() => {
+  const [view, setViewState] = useState(() => {
     const hash = typeof window !== 'undefined' ? window.location.hash.replace('#', '') : ''
     return navItems.some((item) => item.id === hash) ? hash : 'dashboard'
   })
+  const setView = (nextView, { replace = false } = {}) => {
+    const valid = navItems.some((item) => item.id === nextView) ? nextView : 'dashboard'
+    setViewState(valid)
+    if (typeof window !== 'undefined') {
+      const targetHash = `#${valid}`
+      if (window.location.hash !== targetHash) {
+        if (replace) window.history.replaceState(null, '', targetHash)
+        else window.location.hash = targetHash
+      }
+    }
+  }
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const raw = window.location.hash.replace('#', '')
+    if (!navItems.some((item) => item.id === raw)) {
+      window.history.replaceState(null, '', `#${view}`)
+    }
+    const onHashChange = () => {
+      const next = window.location.hash.replace('#', '')
+      if (navItems.some((item) => item.id === next)) {
+        setViewState(next)
+      } else {
+        setViewState('dashboard')
+        window.history.replaceState(null, '', '#dashboard')
+      }
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
   const [hydrating, setHydrating] = useState(false)
-  const [month, setMonth] = useState(0)
+  const [month, setMonth] = useState(getInitialMonth)
   const [modal, setModal] = useState(null)
+  useLenis({ enabled: LONG_SCROLL_VIEWS.includes(view), paused: Boolean(modal), resetKey: view })
   const [sleepNotice, setSleepNotice] = useState('')
   const sleepNoticeTimerRef = useRef(null)
   const today = useToday()
@@ -2833,7 +3051,7 @@ export default function App() {
     const themeColor = theme === 'spiderman' ? '#0b1021' : theme === 'dark' ? '#0d0e0e' : '#f7f8f4'
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor)
   }, [theme])
-  const stats = useMemo(() => monthlyStats(data, 2027, month), [data, month])
+  const stats = useMemo(() => monthlyStats(data, 2027, month, today), [data, month, today])
   const monthKey = `2027-${String(month + 1).padStart(2, '0')}`
   const goals = data.goals[monthKey] || []
   const saveProfile = (profile) => setData((current) => ({ ...current, settings: { ...current.settings, ...profile } }))
@@ -2930,7 +3148,7 @@ export default function App() {
   return <div className="app-shell">
     {theme === 'spiderman' && <SpidermanFx burstKey={spideyBurst} />}
     <Sidebar view={view} setView={setView} habitCount={data.habits.filter((habit) => habit.active).length} displayName={data.settings.displayName} workspaceName={data.settings.workspaceName} onProfileClick={() => setModal({ type: 'settings' })} onSettings={() => setModal({ type: 'settings' })} />
-    <main className="main-shell"><Topbar view={view} month={month} setMonth={setMonth} onSettings={() => setModal({ type: 'settings' })} today={today} /><MobileNav view={view} setView={setView} />
+    <main className="main-shell"><Topbar view={view} month={month} setMonth={setMonth} onSettings={() => setModal({ type: 'settings' })} today={today} /><MobileNav view={view} setView={setView} onSettings={() => setModal({ type: 'settings' })} />
       <div className="page-content">{view !== 'dashboard' && <Intro view={view} month={month} stats={stats} onAddHabit={() => setModal({ type: 'habit' })} onAddSleep={() => setModal({ type: 'sleep' })} />}
         {hydrating ? <SectionSkeleton view={view} /> : <div key={view} className="page-section-reveal">
         {view === 'dashboard' && <Dashboard data={data} month={month} today={today} stats={stats} toggleCell={toggleCell} onEditHabit={(habit) => setModal({ type: 'habit', habit })} onReorderHabits={reorderHabits} goals={goals} goalHandlers={goalHandlers} onAddHabit={() => setModal({ type: 'habit' })} onAdjustWater={adjustWater} onSetWater={setWater} onSaveWaterGoal={saveWaterGoal} setView={setView} />}
@@ -2938,10 +3156,10 @@ export default function App() {
         {view === 'statistics' && <StatisticsPage data={data} stats={stats} month={month} />}
         {view === 'year' && <YearOverview data={data} />}
         {view === 'library' && <LibraryPage books={data.books || []} theme={theme} selectedBookId={modal?.type === 'bookDetail' ? modal.bookId : null} onSelectBook={(book) => setModal({ type: 'bookDetail', bookId: book.id })} onAdd={() => setModal({ type: 'book' })} onEdit={(book) => setModal({ type: 'book', book })} onDelete={deleteBook} onPatch={patchBook} onReorderBooks={reorderBooks} onMoveBook={moveBook} />}
-        {view === 'sleep' && <SleepTrackerPage logs={data.sleepLogs || []} sleepGoalHours={Number(data.settings.sleepGoalHours) || 8} onSaveGoal={saveSleepGoal} sleepRoom={data.settings.sleepRoom} onSaveSleepRoom={(sleepRoom) => setData((current) => ({ ...current, settings: { ...current.settings, sleepRoom } }))} onAdd={() => setModal({ type: 'sleep' })} onEdit={(record) => setModal({ type: 'sleep', record })} onDelete={deleteSleepLog} notice={sleepNotice} onDismissNotice={() => setSleepNotice('')} Ring={Ring} today={today} month={month} />}
-        {view === 'money' && <MoneyTrackerPage money={data.money} onChangeMoney={(updater) => setData((current) => ({ ...current, money: typeof updater === 'function' ? updater(current.money) : updater }))} Ring={Ring} ModalShell={ModalShell} uid={uid} today={today} theme={theme} />}
-        {view === 'journal' && <JournalPage journal={data.journal} onSaveJournal={saveJournal} onDirtyChange={(date) => { journalDirtyDateRef.current = date }} habits={data.habits} records={data.records} sleepLogs={data.sleepLogs || []} toggleCell={toggleCell} displayName={data.settings.displayName} appTheme={theme} today={today} />}
-        {view === 'planner' && <LifePlannerPage planner={data.planner} onChangePlanner={(updater) => setData((current) => ({ ...current, planner: typeof updater === 'function' ? updater(current.planner || defaultPlanner) : updater }))} habits={data.habits} goals={goals} toggleHabitOnDate={toggleCell} today={today} ModalShell={ModalShell} uid={uid} />}
+        {view === 'sleep' && <Suspense fallback={<SectionSkeleton view="sleep" />}><SleepTrackerPage logs={data.sleepLogs || []} sleepGoalHours={Number(data.settings.sleepGoalHours) || 8} onSaveGoal={saveSleepGoal} sleepRoom={data.settings.sleepRoom} onSaveSleepRoom={(sleepRoom) => setData((current) => ({ ...current, settings: { ...current.settings, sleepRoom } }))} onAdd={() => setModal({ type: 'sleep' })} onEdit={(record) => setModal({ type: 'sleep', record })} onDelete={deleteSleepLog} notice={sleepNotice} onDismissNotice={() => setSleepNotice('')} Ring={Ring} today={today} month={month} /></Suspense>}
+        {view === 'money' && <Suspense fallback={<SectionSkeleton view="money" />}><MoneyTrackerPage money={data.money} onChangeMoney={(updater) => setData((current) => ({ ...current, money: typeof updater === 'function' ? updater(current.money) : updater }))} Ring={Ring} ModalShell={ModalShell} uid={uid} today={today} theme={theme} /></Suspense>}
+        {view === 'journal' && <Suspense fallback={<SectionSkeleton view="journal" />}><JournalPage journal={data.journal} onSaveJournal={saveJournal} onDirtyChange={(date) => { journalDirtyDateRef.current = date }} habits={data.habits} records={data.records} sleepLogs={data.sleepLogs || []} toggleCell={toggleCell} displayName={data.settings.displayName} appTheme={theme} today={today} /></Suspense>}
+        {view === 'planner' && <Suspense fallback={<SectionSkeleton view="planner" />}><LifePlannerPage planner={data.planner} onChangePlanner={(updater) => setData((current) => ({ ...current, planner: typeof updater === 'function' ? updater(current.planner || defaultPlanner) : updater }))} habits={data.habits} goals={goals} toggleHabitOnDate={toggleCell} today={today} ModalShell={ModalShell} uid={uid} /></Suspense>}
         </div>}
         <footer className="page-footer"><span>© 2027 HABIT27</span><span className="footer-mark">BUILT FOR YOUR BECOMING <BrandMark className="footer-brand-mark" /></span></footer>
       </div>
@@ -2951,6 +3169,6 @@ export default function App() {
     {modal?.type === 'book' && <BookModal book={modal.book} today={today} onClose={() => setModal(null)} onSave={(book) => { saveBook(book); setModal(null) }} onDelete={deleteBook} />}
     {activeBook && <BookDetailModal book={activeBook} today={today} onClose={() => setModal(null)} onPatch={patchBook} onSaveBook={saveBook} onDelete={deleteBook} />}
     {modal?.type === 'settings' && <SettingsModal settings={data.settings} notifications={data.notifications || defaultNotifications} onChangeNotifications={(notifications) => setData((current) => ({ ...current, notifications }))} onClose={() => setModal(null)} onSaveProfile={saveProfile} onThemeChange={(nextTheme) => { if (nextTheme === 'spiderman') setSpideyBurst((n) => n + 1); setData((current) => ({ ...current, settings: { ...current.settings, theme: nextTheme } })) }} />}
-    {modal?.type === 'sleep' && <SleepModal record={modal.record} today={today} onClose={() => setModal(null)} onSave={saveSleepLog} ModalShell={ModalShell} uid={uid} />}
+    {modal?.type === 'sleep' && <Suspense fallback={null}><SleepModal record={modal.record} today={today} onClose={() => setModal(null)} onSave={saveSleepLog} ModalShell={ModalShell} uid={uid} /></Suspense>}
   </div>
 }
